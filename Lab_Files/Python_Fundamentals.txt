@@ -1,0 +1,518 @@
+Python Fundamentals
+Imagine you’re a network engineer responsible for managing dozens of Arista switches across a data center. You need to quickly gather interface statistics, push configuration changes, or automate repetitive troubleshooting tasks. Instead of logging into each device manually, Python lets you automate these operations—saving time and reducing errors.
+
+In this lab, you’ll step into the role of a Python learner. You’ll use Python to work with variables, lists, and dictionaries, and build scripts that automate basic tasks. By the end, you’ll have hands-on experience using Python as a powerful tool for solving everyday problems and preparing for more advanced programming and automation.
+
+Lab Objectives
+In this lab, you will:
+
+Set up your Python environment and directories.
+
+Explore the Python shell and basic variable usage.
+
+Work with lists and dictionaries.
+
+Write and execute Python scripts.
+
+Handle user input and command line arguments.
+
+Perform string and mathematical operations.
+
+Use conditional statements and loops.
+
+Read from and write to files.
+
+Define and use functions and modules.
+
+Task 1: Lab Setup
+Scenario: You’ve been asked to prepare a script repository where you’ll store your future network automation tools. Before you write any code, you need a clean working directory structure inside your IDE.
+
+Why it matters: Later automation scripts for device onboarding, config pushes, or troubleshooting will all live here. Organizing from the start keeps your projects manageable.
+
+In this task, you will set up your lab environment and directories.
+
+From your lab portal, click the Programmability IDE link.
+
+The Programmability IDE is a web-based development environment that allows you to write and execute Python code directly in your browser.
+
+It provides a convenient interface for coding, debugging, and testing your Python scripts without needing to install any software on your local machine.
+
+
+When prompted, enter the lab password.
+
+The password can be found under the Passwords section of your lab portal.
+
+
+Note
+
+The password shown in the image above is an example. Your actual password will be different.
+
+Once authenticated, the VSCode IDE will open in your browser.
+
+Open the terminal in the IDE by clicking on the Terminal menu and selecting New Terminal.
+
+Under the labfiles directory, create a new directory called Python. This is where the Python scripts will be located.
+
+Change to the directory and verify you’re in the correct place.
+
+➜ project cd labfiles
+➜ labfiles mkdir Python
+➜ labfiles cd Python
+➜ Python pwd
+/home/coder/project/labfiles/Python
+
+Task 2: The Shell and Variables
+Scenario: You want to quickly test calculations or check IP address formatting without saving a script. The Python shell is your scratchpad.
+
+Why it matters: When writing automation, you’ll often test small pieces of logic before embedding them into a full script — this is much faster than running the full automation each time.
+
+In this task, you will explore the Python shell and basic variable usage.
+
+The Python shell is an interactive environment where you can execute Python commands and see immediate results. It allows you to test code snippets, explore Python features, and learn the language interactively.
+
+Determine which version of Python you’re using. Many systems have both Python 2 and 3 installed.
+
+➜ Python python3 --version
+Python 3.12.7
+or you can also check the symbolic link to the Python 3 executable:
+
+➜ Python ls -alF /usr/bin/python3
+lrwxrwxrwx. 1 root root 10 Oct  1  2024 /usr/bin/python3 -> python3.12*
+Note
+
+The command ls -alF /usr/bin/python3 lists detailed information about the file located at python3. The output reveals that python3 is a symbolic link (indicated by the leading ‘l’ in the permissions and the arrow ->), which points to python3.12. This means that when you run python3 from the terminal, the system actually executes the python3.12 binary. Symbolic links like this are commonly used to manage different versions of Python, making it easier to update or switch between versions without changing scripts or system configurations.
+
+Run Python from the command line to see the interactive shell.
+
+➜  Python python3
+Python 3.12.7 (main, Oct  1 2024, 00:00:00) [GCC 13.3.1 20240913 (Red Hat 13.3.1-3)] on linux
+Type "help", "copyright", "credits" or "license" for more information.
+>>>
+Set a variable and verify it’s set.
+
+i = 1
+print(i)
+1
+Check the type of the variable using type().
+
+type(i)
+<class 'int'>
+Make i a string by re-declaring the variable.
+
+i = '1'
+type(i)
+<class 'str'>
+Use the int() function to convert it back to an integer and verify.
+
+int(i)
+1
+type(i)
+<class 'str'>
+Load the result of the int() function back into the same variable, and then verify.
+
+i = int(i)
+type(i)
+<class 'int'>
+Task 3: Lists
+Scenario: You have a list of devices to check for interface errors. Instead of logging into each device manually, you can store their names or IP addresses in a Python list and loop through them later.
+
+Why it matters: Lists let you iterate through multiple network elements with just a few lines of code.
+
+In this task, you will work with lists in Python.
+
+A list in Python is an ordered collection of items that can be changed (mutable). Lists are defined using square brackets [] and can contain elements of any data type, such as numbers, strings, or even other lists. Lists allow you to store, access, and manipulate groups of related data efficiently.
+
+Lists are useful in network automation because they make it easy to manage collections of devices, IP addresses, configuration commands, or other network elements. You can loop through lists to perform repetitive tasks, such as sending commands to multiple devices or processing sets of data, which helps automate and streamline network operations.
+
+Declare a list in Python.
+
+band = ['John', 'Paul', 'George', 'Ringo']
+Print the entire list.
+
+print(band)
+['John', 'Paul', 'George', 'Ringo']
+Get the first element of the list with band[1].
+
+print(band[1])
+Paul
+Remember, array indexes start at 0.
+
+print(band[0])
+John
+Try to access an element in the array past Ringo.
+
+print(band[5])
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+IndexError: list index out of range
+Note
+
+We faced an error in the previous command because Python lists are zero-indexed, meaning the first element is at index 0.
+
+The list band has 4 elements, so valid indexes are 0 to 3. Trying to access band[5] goes beyond the list’s length, resulting in an IndexError: list index out of range. This error helps prevent accessing memory that doesn’t belong to the list.
+
+Task 4: Dictionaries
+Scenario: You maintain a mapping of switch hostnames to management IP addresses. This makes it quick to look up an IP when all you know is the device name.
+
+Why it matters: Dictionaries are important for network automation in Arista environments because they make it easy to organize and manage device information, configurations, and relationships. For example, you can store IP addresses, device roles, and interface details using descriptive keys, enabling efficient lookups and updates in automation scripts. This structure is ideal for representing network topologies, inventory, and configuration data, which are common tasks in network automation.
+
+In this task, you will work with dictionaries and nested dictionaries.
+
+Dictionaries in Python are collections of key-value pairs, where each key is unique and maps to a specific value. They are defined using curly braces {} and allow fast, flexible access to data by key rather than by position.
+
+Create a dictionary called leafs and print the contents.
+
+leafs = {'leaf1': '192.168.1.14', 'leaf2': '192.168.1.15'}
+print(leafs)
+{'leaf1': '192.168.1.14', 'leaf2': '192.168.1.15'}
+Try referencing by index numbers.
+
+print(leafs[0])
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+KeyError: 0
+
+print(leafs['0'])
+Traceback (most recent call last):
+  File "<stdin>", line 1, in <module>
+KeyError: '0'
+Note
+
+In Python dictionaries, you cannot access values using numeric indexes like in lists. Instead, you must use the keys defined in the dictionary. The error messages indicate that the key ‘0’ does not exist in the dictionary, which is why we get a KeyError.
+
+Lookup the value for leaf1 (which is the key):
+
+print(leafs['leaf1'])
+192.168.1.14
+Create another dictionary called spines.
+
+spines = {'spine1': '192.168.0.10', 'spine2': '192.168.0.11'}
+Create the nested dictionary, referencing the already created dictionaries and print the new dictionary.
+
+fabric = {'spines': spines, 'leafs': leafs}
+print(fabric)
+{'spines': {'spine1': '192.168.0.10', 'spine2': '192.168.0.11'}, 'leafs': {'leaf1': '192.168.1.14', 'leaf2': '192.168.1.15'}}
+Print only the spines:
+
+print(fabric['spines'])
+{'spine1': '192.168.0.10', 'spine2': '192.168.0.11'}
+Print spine1 in spines:
+
+print(fabric['spines']['spine1'])
+192.168.0.10
+Exit out of the shell with Control-D or quit().
+
+quit()
+➜ Python
+Task 5: Python Scripts, Lists, and Loops
+Scenario: You want to print the hostname of each switch in your network inventory. Instead of typing print() 50 times, you put them in a list and loop through.
+
+Why it matters: Loops power almost all repetitive automation — from sending commands to pulling telemetry.
+
+In this task, you will write and execute Python scripts using lists and loops.
+
+Inside the Pyhton Directory, Create a file called array.py, and add the following code:
+
+#!/usr/bin/python3
+band = ['John', 'Paul', 'George', 'Ringo']
+for member in band:
+     print(member)
+From the terminal window, Run the script.
+
+➜  Python python3 array.py
+John
+Paul
+George
+Ringo
+
+Task 6: User Input, Math, and Indexes
+Scenario: A teammate runs your script and wants to choose which device or VLAN to inspect.
+
+Why it matters: Making scripts interactive saves editing and makes them reusable across multiple situations.
+
+In this task, you will handle user input and perform mathematical operations.
+
+Create a file called planet.py under the Python directory:
+
+#!/usr/bin/python3
+planets = ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"]
+ask_planet = input("Which planet from the Sun would you like to know about? ")
+ask_planet = int(ask_planet)
+print(planets[ask_planet], "is number", ask_planet, "from the Sun.")
+Run the script, selecting 3 (for Earth):
+
+➜  Python python3 planet.py
+Which planet from the Sun would you like to know about? 3
+Mars is number 3 from the Sun.
+
+Edit the script to adjust it for zero-based indexing:
+
+#!/usr/bin/python3
+planets = ["Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"]
+ask_planet = input("Which planet from the Sun would you like to know about? ")
+ask_planet = int(ask_planet) - 1
+print(planets[ask_planet], "is number", ask_planet + 1, "from the Sun.")
+Run the script again:
+
+➜  Python python3 planet.py
+Which planet from the Sun would you like to know about? 3
+Earth is number 3 from the Sun.
+Task 7: Command Line Arguments and Loops
+Scenario: You want to run a script against different device groups without editing the script each time.
+
+Why it matters: Arguments make your scripts more flexible in automation pipelines.
+
+In this task, you will use command line arguments and loops in Python scripts.
+
+Create a file called input.py under the Python directory:
+
+#!/usr/bin/python3
+import sys
+print("There were", len(sys.argv), "arguments.")
+print("The 1st argument is:", sys.argv[1])
+print("The script name is:", sys.argv[0])
+Run the script and pass two arguments:
+
+➜  Python python3 input.py 2 7
+There were 3 arguments.
+The 1st argument is: 2
+The script name is: input.py
+
+Task 8: Strings and Math
+Scenario: You’re generating interface names like Ethernet1/1, Ethernet1/2 dynamically, or doing math on interface counters.
+
+Why it matters: Many network automation tasks involve combining text with numbers.
+
+In this task, you will perform string and mathematical operations.
+
+Open New Terminal and run the Python shell.
+
+➜  Python python3
+Python 3.12.7 (main, Oct  1 2024, 00:00:00) [GCC 13.3.1 20240913 (Red Hat 13.3.1-3)] on linux
+Type "help", "copyright", "credits" or "license" for more information.
+>>>
+Perform math operations in the Python shell.
+
+x = 2
+y = 3
+x + y
+5
+x * y
+6
+z = x + y
+print(z)
+5
+x / y
+0.6666666666666666
+Re-declare x and y as strings “Hello” and “World”, respectively.
+
+x = 'Hello'
+y = 'World'
+print(x, y)
+Hello World
+print(x + y)
+HelloWorld
+Task 9: If/Else
+Scenario: You want to check if a device’s CPU usage exceeds a threshold and act differently depending on the result.
+
+Why it matters: Automation often requires branching logic for different network states.
+
+In this task, you will use conditional statements in Python.
+
+Create a new file called if_state.py under the Python directory, and add the following code:
+
+#!/usr/bin/python3
+n = 10
+if n > 1:
+     print("n is greater than 1")
+Run the script:
+
+➜  Python python3 if_state.py
+n is greater than 1
+
+Edit the file so that n = 1
+
+n = 1
+if n > 1:
+     print("n is greater than 1")
+Run the script again:
+
+➜  Python python3 if_state.py
+ (no output)
+Note
+
+The script does not print anything because the condition n > 1 is false when n is set to 1.
+
+In Python, if a condition in an if statement evaluates to false, the code block inside that if statement is skipped, resulting in no output.
+
+Now let’s add an else statement to handle the case when n is not greater than 1.
+
+Add two new lines after the if statement:
+
+#!/usr/bin/python3
+n = 1
+if n > 1:
+        print("n is greater than 1")
+else:
+        print("n is not greater than 1")
+let’s run the script again:
+
+➜  Python python3 if_state.py
+n is not greater than 1
+Now let’s add an else-if statement to handle the case when n is equal to 1.
+
+Add an else-if statement (elif) for the case when n is 1.
+
+#!/usr/bin/python3
+n = 1
+if n > 1:
+        print("n is greater than 1")
+elif n == 1:
+        print("n is 1")
+else:
+        print("n is not greater than 1")
+Note
+
+The elif statement allows you to check multiple conditions in a single if-else block.
+
+If the first condition (n > 1) is false, it checks the next condition (n == 1). If that condition is true, it executes the corresponding code block. If both conditions are false, it executes the code in the else block.
+
+Run the script again:
+
+➜  Python python3 if_state.py
+n is 1
+As you can see, the script now correctly identifies that n is equal to 1 and prints the appropriate message.
+
+Task 10: Loops
+Scenario: You need to generate a list of IP addresses to ping for reachability testing.
+
+Why it matters: Loops automate large‑scale repetitive network tasks.
+
+In this task, you will use loops to automate repetitive tasks.
+
+Create a file called iploop.py in the Python directory, and add the following code:
+
+#!/usr/bin/python3
+n = 1
+while n <= 100:
+     print("192.168.1." + str(n))
+     n = n + 1
+From the terminal, run the script:
+
+➜  Python python3 iploop.py
+192.168.1.1
+192.168.1.2
+...
+192.168.1.100
+
+Redirect the output into a file called ip.list.
+
+➜  Python python3 iploop.py > ip.list
+Verify the file has 100 lines.
+
+➜ Python wc ip.list
+100 100 1292 ip.list
+
+Create a file called veggies.py to demonstrate a for loop. Add the following code:
+
+#!/usr/bin/python3
+vegetables = ['spinach', 'carrot', 'turnip']
+for item in vegetables:
+     print(item)
+Run the script:
+
+➜  Python python3 veggies.py
+spinach
+carrot
+turnip
+
+Task 11: File Interaction
+Scenario: You store a list of device IPs in a file and want to read them into your script for automated SSH connections.
+
+Why it matters: Most automation scripts interact with files containing inventories, logs, or configs.
+
+In this task, you will read from and write to files in Python.
+
+Verify you have a file called ip.list
+
+➜  Python ls -alF ip.list
+-rw-r--r--. 1 coder coder 1292 Aug  6 09:53 ip.list
+
+Create a new file called fileloop.py under the Python directory, and add the following code:
+
+#!/usr/bin/python3
+with open('ip.list', 'r') as file:
+     for line in file:
+          print(line.rstrip())
+Run the script:
+
+➜  Python python3 fileloop.py
+192.168.1.1
+192.168.1.2
+...
+
+Task 12: Functions
+Scenario: You have a reusable block of code for connecting to a device and running a command.
+
+Why it matters: Functions prevent code duplication and make scripts easier to maintain.
+
+In this task, you will define and use functions and modules in Python.
+
+Create a file called functions.py under the Python directory, and add the following code:
+
+#!/usr/bin/python3
+def my_function(x, y):
+     result = x + y
+     return result
+
+print(my_function(2, 4))
+Run the script
+
+➜  Python python3 functions.py
+6
+
+Create a separate module for re-used code called myfunctions.py under the Python directory, and add the following code:
+
+def add_numbers(x, y):
+     return x + y
+
+def multiply_numbers(x, y):
+     return x * y
+Create a second file called tryfunctions.py:
+
+#!/usr/bin/python3
+from myfunctions import *
+print(add_numbers(1, 2))
+print(multiply_numbers(3, 4))
+Run the script:
+
+➜  Python python3 tryfunctions.py
+3
+12
+
+Lab Summary
+In this lab, you explored the foundational concepts of Python programming, including variables, lists, dictionaries, user input, command line arguments, string and mathematical operations, conditional statements, loops, file interaction, and functions. By working through hands-on tasks, you learned how to write and execute Python scripts, manipulate data structures, automate repetitive tasks, and organize code for reuse.
+
+What you learned:
+
+How to set up and navigate a Python development environment.
+
+How to declare and use variables, lists, and dictionaries.
+
+How to write and execute Python scripts.
+
+How to handle user input and command line arguments.
+
+How to perform string and mathematical operations.
+
+How to use conditional statements (if/else/elif) and loops (for/while).
+
+How to read from and write to files.
+
+How to define and use functions and modules for code reuse.
+
+These skills are essential for network automation, as they enable you to efficiently process device information, generate configurations, and automate network operations. With a solid understanding of Python basics, you are now prepared to leverage Python for more advanced automation tasks in upcoming labs, making your workflow faster, more reliable, and scalable.
+
+END OF LAB
+
+Version: 001.00.01

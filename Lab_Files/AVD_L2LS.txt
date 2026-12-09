@@ -1,0 +1,1550 @@
+Deploy L2LS DC Network with AVD
+Arista AVD (Arista Validated Designs) is an open-source framework that automates how you build fabrics, generate documentation, and validate deployments. With a small set of data models, you can produce consistent configurations for dozens (or even hundreds) of switches.
+
+In this lab, you will build a complete Layer 2 Leaf-Spine (L2LS) fabric using Arista Validated Designs (AVD) and Ansible.
+
+You will start by working with structured data models that define the fabric topology, network services, and endpoint connectivity. From these inputs, AVD will generate device configurations and documentation automatically.
+
+You will then deploy the generated configurations through CloudVision, validate the fabric state, and finally connect hosts to verify end-to-end communication across the network.
+
+This lab walks you through the full workflow—from design to deployment and validation—using an automated approach.
+
+Lab Objectives
+By the end of this lab, you will be able to:
+
+Understand the AVD workflow for building a Layer-2 Leaf–Spine (L2LS) fabric using Ansible.
+
+Prepare and modify inventory and group variable data models for an L2LS design.
+
+Render device configurations and auto-generated documentation with the AVD build playbook.
+
+Deploy rendered configlets to CloudVision Portal (CVP) and execute change control.
+
+Verify MLAG, VLAN/SVI anycast gateway presence on spines, and interface state on leafs.
+
+Configure host port-channels and confirm end-to-end reachability across the fabric.
+
+Lab Topology Overview
+Throughout this lab, you will work with a Leaf–Spine topology modeled for an L2LS design.
+
+
+Topology Components
+
+Spines (Spine1–Spine2): Operate as an MLAG pair and host SVIs for VLANs. They provide inter-VLAN routing using Anycast Gateway via VARP (Virtual ARP), ensuring redundancy and consistent gateway addresses.
+
+Leafs (Leaf1–Leaf2): Form an MLAG pair, providing L2 connectivity and redundancy for endpoints in VLAN 10.
+
+Leafs (Leaf3–Leaf4): Form another MLAG pair, providing L2 connectivity and redundancy for endpoints in VLAN 20.
+
+Host1: Connected redundantly to Leaf1 and Leaf2, validating connectivity in VLAN 10.
+
+Host3: Connected redundantly to Leaf3 and Leaf4, validating connectivity in VLAN 20.
+
+CloudVision Portal (CVP): Centralized management and telemetry platform used to deploy and validate fabric configurations.
+
+This design demonstrates how Arista AVD automates MLAG at both spine and leaf layers, while also delivering Anycast Gateway services for seamless inter-VLAN routing.
+
+Reset the Lab Environment
+Before you begin, reset the lab to a clean baseline so all devices start from a known state.
+
+In your lab environment, open the Lab Menu.
+
+Select Reset All Devices to Base Lab (reset), then click START LAB.
+
+Note
+
+Allow CloudVision to fully initialize before performing the reset. It may take up to 15 minutes for CloudVision services to become fully available.
+
+
+Task 1: Prepare Data Models
+In this task, you will set up the data models that define the L2LS fabric configuration.
+
+Open the Programmability IDE from your lab environment.
+
+If prompted for a password, check the Passwords tab in the lab details.
+
+
+From the IDE, open a new terminal:
+
+Click the hamburger menu in the upper left.
+
+Select Terminal, then choose New Terminal.
+
+
+If you do not have the Automation-CodeRepo from previous labs, clone it in the labfiles directory using the following command:
+
+git clone https://github.com/sdn-pros/Automation-CodeRepo.git
+Example output:
+
+➜  project cd labfiles
+➜  labfiles git clone https://github.com/sdn-pros/Automation-CodeRepo.git
+Cloning into 'Automation-CodeRepo'...
+remote: Enumerating objects: 200, done.
+remote: Counting objects: 100% (200/200), done.
+remote: Compressing objects: 100% (160/160), done.
+remote: Total 200 (delta 85), reused 80 (delta 23), pack-reused 0 (from 0)
+Receiving objects: 100% (200/200), 45.71 KiB | 5.08 MiB/s, done.
+Resolving deltas: 100% (85/85), done.
+Navigate into the cloned repository Automation-CodeRepo and locate the Ansible_AVD directory. Inside, you will see the AVD_L2LS_Start folder.
+
+➜  project cd labfiles/Automation-CodeRepo/Ansible_AVD
+➜  Ansible_AVD git:(main) ls -al
+total 8
+drwxr-xr-x.  6 coder coder 130 Apr 15 09:59 .
+drwxr-xr-x. 11 coder coder 191 Apr 15 09:59 ..
+drwxr-xr-x.  3 coder coder  40 Apr 15 09:59 AVD_ANTA_Start
+drwxr-xr-x.  5 coder coder  94 Apr 15 09:59 AVD_L2LS_Start
+drwxr-xr-x.  6 coder coder 132 Apr 15 09:59 AVD_L3LS_MultiDC
+drwxr-xr-x.  5 coder coder  94 Apr 15 09:59 AVD_L3LS_Start
+-rw-r--r--.  1 coder coder  43 Apr 15 09:59 README.md
+-rw-r--r--.  1 coder coder  83 Apr 15 09:59 vlans.yml
+The AVD_L2LS_Start directory is your clean baseline and can always be copied again if you need to restart.
+
+Create a working copy of the directory and name it AVD_L2LS:
+
+➜  Ansible_AVD cp -Rp AVD_L2LS_Start AVD_L2LS
+
+Explore the new AVD_L2LS directory.
+
+It contains the following:
+
+group_vars/ : Data models that describe the fabric (topology, services, and ports).
+
+playbooks/ : Ansible playbooks for building, deploying, and testing.
+
+ansible.cfg : Minimum parameters for Ansible to run with AVD.
+
+inventory.yml : Device and CVP definitions, organized into logical groups.
+
+
+Take a few minutes to review the folder structure. These files drive the automation process in the next steps.
+
+Task 2: Explore and Modify the Inventory File
+In this task, you will review and adjust the inventory file to match your lab environment.
+
+The inventory.yml file is a critical input for Ansible and AVD because it defines:
+
+CloudVision Portal (CVP) connection details for uploading and applying configlets.
+
+Device connections for all spines and leafs to generate the correct configurations.
+
+Open the inventory file in the editor by selecting inventory.yml under the AVD_L2LS directory.
+
+
+The following diagram shows a Leaf-Spine fabric modeled for Arista Validated Designs (AVD) and managed by CloudVision Portal (CVP).
+
+The inventory is written in Ansible YAML format, which defines the hierarchy of devices and their groupings.
+
+
+Topology Overview
+
+Spines (spine1, spine2): Form an MLAG pair, host SVIs, and perform inter-VLAN routing with Anycast Gateway via VARP.
+
+Leaf1–Leaf2: MLAG pair providing VLAN 10 connectivity for Host1.
+
+Leaf3–Leaf4: MLAG pair providing VLAN 20 connectivity for Host3.
+
+Host1: Redundant uplinks into Leaf1 and Leaf2.
+
+Host3: Redundant uplinks into Leaf3 and Leaf4.
+
+cvp1: CloudVision Portal at 192.168.0.5 for centralized management.
+
+Inventory Groups
+
+The inventory is organized into groups representing logical fabric functions:
+
+CVP_cluster :Contains all CVP hosts. In this lab, there is a single CVP host named cvp1.
+
+FABRIC : Represents the L2LS fabric and contains sub-groups:
+
+SPINES: spine1, spine2
+
+LEAFS: leaf1, leaf2, leaf3, leaf4
+
+NETWORK_SERVICES: Points to the leaf and spine groups. Used to apply network-wide services.
+
+ENDPOINT_CONNECT: Points to the leaf and spine group. Used to define host/endpoint connections.
+
+Update the CVP and device credentials in the inventory.yml file. Replace the placeholder password with the value provided in your lab environment.
+
+The password appears in two locations, so make sure you update both.
+
+---
+all:
+  children:
+    CVP_cluster:
+      vars:
+          ansible_user: arista
+          ansible_password: PASSWORD-GOES-HERE         # Update here
+          ansible_connection: httpapi
+          ansible_httpapi_use_ssl: True
+          ansible_httpapi_validate_certs: False
+          ansible_network_os: eos
+          ansible_httpapi_port: 443
+      hosts:
+        cvp1:
+          ansible_httpapi_host: 192.168.0.5
+          ansible_host: 192.168.0.5
+    FABRIC:
+      vars:
+        ansible_user: arista
+        ansible_ssh_pass: PASSWORD-GOES-HERE          # Update here
+
+You update the password in two locations because each section represents a different connection scope in the inventory.
+
+The CVP_cluster group defines how Ansible connects to CloudVision Portal (CVP). This is used when interacting with CVP APIs to push configurations and manage the fabric.
+
+The FABRIC group defines how Ansible connects directly to the network devices (spines and leafs). This is used when deploying configurations directly to devices using eAPI. Even if you are not deploying configurations directly, this connection is still required for ANTA testing, where Ansible connects straight to the devices to validate state and configuration.
+
+Even though both sections use the same credentials in this lab, they serve different operational purposes, which is why the password must be updated in both places.
+
+Note
+
+While the passwords are located in the inventory file for convenience sake, there are methods to encrypt the password using mechanisms like Ansible Vault to ensure that no password is shown in plaintext.
+
+Review the rest of the inventory. Confirm that the FABRIC group and its child groups for SPINES and LEAFS are present, along with the NETWORK_SERVICES and ENDPOINT_CONNECT groups.
+
+No additional changes are required for this step.
+
+Task 3: Explore Fabric variables
+In this task, you will review the group variable files that define the L2LS fabric.
+
+AVD uses a structured data model that is typically divided across multiple group_vars files to keep the configuration organized and easier to understand. In this lab, the data model is split into three main areas: topology, services, and endpoint connectivity.
+
+In your Programmability IDE, open the FABRIC.yml file located under the group_vars directory.
+
+
+The group_vars/FABRIC.yml file defines the physical fabric topology and the default behavior for the spine and leaf nodes.
+
+The physical fabric topology is defined by providing interface links between the spine and leaf nodes.
+
+The group_vars/FABRIC.yml file defines this portion of the data model.
+
+In our lab, the spines provide layer 3 routing of SVIs and P2P links using a node type called l3spines.
+
+The leaf nodes are purely layer 2 and use node type l2leaf. An AVD L2LS design type provides three node type keys: l3 spine, spine, and leaf.
+
+AVD Node Type documentation can be found here: AVD Node Type documentation
+
+At the fabric level, this file defines core parameters that apply across the design, including:
+
+the fabric name
+
+documentation settings
+
+MLAG addressing behavior
+
+the point-to-point uplink MTU
+
+default settings for spine and leaf node types
+
+node groups and individual switch definitions
+
+Other variables you must supply include:
+
+spanning_tree_mode
+
+spanning_tree_priority
+
+mlag_peer_ipv4_pool
+
+---
+# Fabric Name
+fabric_name: FABRIC
+
+# Documentation
+eos_designs_documentation:
+  connected_endpoints: true
+
+# Repeat MLAG addressing between pairs
+fabric_ip_addressing:
+  mlag:
+    algorithm: same_subnet
+
+# Point to Point Links MTU Override for Lab
+p2p_uplinks_mtu: 1500
+The fabric_name variable identifies the fabric, while eos_designs_documentation enables AVD-generated documentation for connected endpoints. The fabric_ip_addressing section controls how MLAG addressing is assigned, and in this lab the same_subnet algorithm is used so MLAG pairs reuse the same addressing pattern. The p2p_uplinks_mtu variable overrides the uplink MTU for this lab environment.
+
+In an L2LS design, there are two types of spine nodes: spine and l3spine. In AVD, the node type defines the functionality and the EOS CLI configuration to be generated. For our L2LS topology, we will use node type l3spine to include SVI functionality.
+
+type: l3spine
+The defaults section defines variables that are inherited by all nodes of that type (l3spine) unless you override them at the node level.
+
+# Spine Switches
+l3spine:
+  defaults:
+    platform: vEOS-lab
+    mgmt_interface: Management1
+    spanning_tree_mode: mstp
+    spanning_tree_priority: 4096
+    loopback_ipv4_pool: 10.1.252.0/24
+    mlag_peer_ipv4_pool: 10.1.253.0/31
+    mlag_peer_l3_ipv4_pool: 10.1.253.2/31
+    virtual_router_mac_address: 00:1c:73:00:dc:01
+    mlag_interfaces: [ Ethernet1, Ethernet2 ]
+For the spines, AVD uses the values in defaults to generate common configuration for all switches in the SPINES group. This includes the platform, management interface, spanning-tree settings, loopback pool, MLAG peer pools, virtual router MAC address, and MLAG peer interfaces.
+
+Each spine node then adds its own unique values, such as its hostname, numeric ID, and management IP address.
+
+node_groups:
+- group: SPINES
+  nodes:
+    - name: spine1
+      id: 1
+      mgmt_ip: 192.168.0.11/24
+    - name: spine2
+      id: 2
+      mgmt_ip: 192.168.0.12/24
+In an L2LS design, we have one type of leaf node: l2leaf. This will provide L2 functionality to the leaf nodes.
+
+type: l2leaf
+The leaf defaults section defines settings inherited by all leaf switches. These include the uplink spine names, the local uplink interfaces used toward the spines, the MLAG peer interfaces, and the spanning-tree behavior for the leaf layer.
+
+# Leaf Switches
+l2leaf:
+  defaults:
+    platform: vEOS-lab
+    mgmt_interface: Management1
+    mlag_peer_ipv4_pool: 10.1.253.0/31
+    spanning_tree_mode: mstp
+    spanning_tree_priority: 16384
+    uplink_switches: [ spine1, spine2 ]
+    uplink_interfaces: [ Ethernet3, Ethernet4 ]
+    mlag_interfaces: [ Ethernet1, Ethernet2 ]
+The individual leaf pairs are organized into node_groups. In this lab, each MLAG pair is mapped to a group and tagged so that services can later be filtered to the correct pair.
+
+node_groups:
+  - group: mlag1
+    filter:
+      tags: [ "Web" ]
+    nodes:
+      - name: leaf1
+        id: 1
+        mgmt_ip: 192.168.0.21/24
+        uplink_switch_interfaces: [ Ethernet3, Ethernet3 ]
+      - name: leaf2
+        id: 2
+        mgmt_ip: 192.168.0.22/24
+        uplink_switch_interfaces: [ Ethernet4, Ethernet4 ]
+  - group: mlag2
+    filter:
+      tags: [ "App" ]
+    nodes:
+      - name: leaf3
+        id: 3
+        mgmt_ip: 192.168.0.23/24
+        uplink_switch_interfaces: [ Ethernet5, Ethernet5 ]
+      - name: leaf4
+        id: 4
+        mgmt_ip: 192.168.0.24/24
+        uplink_switch_interfaces: [ Ethernet6, Ethernet6 ]
+The filter.tags values identify each MLAG pair. Later, when you define services in NETWORK_SERVICES.yml, you can use these same tags to place VLANs and SVIs on the correct leaf pair.
+
+The uplink_switches variable defines which spine switches each leaf connects to, while uplink_interfaces defines the local leaf interfaces used for those uplinks. The uplink_switch_interfaces variable is defined per leaf and identifies which interfaces are used on the spine side of each connection.
+
+For example, leaf1 uses Ethernet3 and Ethernet4 locally to connect to spine1 and spine2.
+
+The value uplink_switch_interfaces: [ Ethernet3, Ethernet3 ] means that the leaf connects to Ethernet3 on both spines. Likewise, leaf3 connects to Ethernet5 on both spines, and leaf4 connects to Ethernet6 on both spines.
+
+Next, let’s explore the NETWORK_SERVICES.yml file located under the group_vars directory.
+
+
+You add VLANs to the Fabric by updating the group_vars/NETWORK_SERVICES.yml. Each VLAN will be given a name and a list of tags. The tags filter the VLAN to specific Leaf Pairs. These variables are applied to spine and leaf nodes since they are a part of this nested group.
+
+The following example defines VLANs and SVIs for VLANs 10 and 20 in the default VRF. Additional VRF definitions can also be applied.
+
+---
+tenants:
+  - name: MY_FABRIC
+    vrfs:
+      - name: default
+        vrf_id: 10
+        svis:
+          - id: 10
+            name: 'Ten'
+            tags: [ "Web" ]
+            enabled: true
+            ip_virtual_router_addresses:
+              - 10.10.10.1
+            nodes:
+              - node: spine1
+                ip_address: 10.10.10.2/24
+              - node: spine2
+                ip_address: 10.10.10.3/24
+          - id: 20
+            name: 'Twenty'
+            tags: [ "App" ]
+            enabled: true
+            ip_virtual_router_addresses:
+              - 10.20.20.1
+            nodes:
+              - node: spine1
+                ip_address: 10.20.20.2/24
+              - node: spine2
+                ip_address: 10.20.20.3/24
+Note
+
+Because the leaf node groups in FABRIC.yml use tags such as Web and App, you can reuse those same tags in NETWORK_SERVICES.yml to control where each service is deployed.
+
+Finally, explore the ENDPOINT_CONNECT.yml file located under the group_vars directory.
+
+
+Your fabric is not complete until you connect endpoints such as servers or hosts.
+
+In AVD, endpoint connectivity is defined using two main components:
+
+Port profiles, which define how switch ports should behave.
+
+Endpoints (servers), which define how devices connect to the fabric.
+
+These are configured in the group_vars/ENDPOINT_CONNECT.yml file.
+
+Port profiles define common interface settings such as VLANs, mode, and spanning-tree behavior.
+
+Endpoints reference these profiles and map them to specific switches and interfaces.
+
+In this lab, two hosts are connected to the L2LS fabric using MLAG pairs.
+
+These variables are applied to the leaf switches, since endpoints connect at the access layer.
+
+The following data model defines two port profiles: PP-VLAN10 and PP-VLAN20. Each profile configures an access port for a specific VLAN.
+
+---
+port_profiles:
+
+  - profile: PP-VLAN10
+    mode: "access"
+    vlans: "10"
+    spanning_tree_portfast: edge
+  - profile: PP-VLAN20
+    mode: "access"
+    vlans: "20"
+    spanning_tree_portfast: edge
+These profiles are then used by endpoint definitions to apply consistent configuration across multiple switches.
+
+The servers section defines how endpoints connect to the fabric.
+
+Each endpoint includes:
+
+switches: which leaf switches the endpoint connects to
+
+switch_ports: which interfaces on those switches are used
+
+profile: which port profile is applied
+
+endpoint_ports: optional server-side interfaces (used for documentation and to set description on the leaf interfaces)
+
+port_channel: defines MLAG port-channel configuration
+
+###########################################################
+# ---------------- Endpoint Connectivity ---------------- #
+###########################################################
+
+servers:
+
+# --------------------------------------------------------#
+# VLAN 10 Endpoints
+# --------------------------------------------------------#
+
+  - name: host1                                      # Server name
+    adapters:
+      - endpoint_ports: [ Ethernet1, Ethernet2 ]     # Server port to connect (optional)
+        switch_ports: [ Ethernet7, Ethernet7 ]       # Switch port to connect server (required)
+        switches: [ leaf1, leaf2 ]                   # Switch to connect server (required)
+        profile: PP-VLAN10                           # Port profile to apply (required)
+        port_channel:
+          description: PortChannel host1
+          mode: active
+
+# --------------------------------------------------------#
+# VLAN 20 Endpoints
+# --------------------------------------------------------#
+
+  - name: host3                                      # Server name
+    adapters:
+      - endpoint_ports: [ Ethernet1, Ethernet2 ]     # Server port to connect (optional)
+        switch_ports: [ Ethernet7, Ethernet7 ]       # Switch port to connect server (required)
+        switches: [ leaf3, leaf4 ]                   # Switch to connect server (required)
+        profile: PP-VLAN20                           # Port profile to apply (required)
+        port_channel:
+          description: PortChannel host3
+          mode: active
+In this example:
+
+host1 connects to the mlag1 pair (leaf1 and leaf2) and uses VLAN 10.
+
+host3 connects to the mlag2 pair (leaf3 and leaf4) and uses VLAN 20.
+
+Both endpoints use MLAG, so the same switch port number is used on both leaf switches.
+
+The port_channel section ensures that AVD builds a Port-Channel on the switches for redundancy.
+
+This approach allows you to define endpoint connectivity once and have AVD automatically generate the correct interface configuration across all relevant switches.
+
+Task 4: Build and Document the Fabric
+In this task, you generate L2LS device configurations and auto-documentation using AVD.
+
+With AVD, you will use the following playbooks:
+
+build_fabric.yml: Builds device configurations and generates documentation.
+
+deploy_fabric.yml: Deploys the generated configlets to CloudVision.
+
+test_fabric.yml: Runs post-deployment validation check
+
+You start with build_fabric.yml to produce both the configlets and the documentation for this build.
+
+
+AVD consumes three data models from the group_vars directory. You provide them once, and AVD templates the rest:
+
+FABRIC.yml — Describes the overall fabric (all spines and leafs in this single-DC lab).
+
+NETWORK_SERVICES.yml — Defines L2 VLAN segments and the Anycast Gateways (VARP). Tags filter each VLAN to specific leaf pairs. These variables apply to both spines and leafs through nested inventory groups.
+
+ENDPOINT_CONNECT.yml — Describes how hosts connect to the network via leafs (port profiles, MLAG port-channels, switch ports).
+
+
+AVD renders these inputs into individual configlets for each spine and leaf.
+
+After you render, the deploy phase uploads those configlets to CloudVision and attaches them to devices, creating tasks to execute through change control.
+
+Once change control completes, the test playbook validates the deployment (for example, confirming SVI presence and intended connectivity).
+
+So, let’s get started.
+
+From the terminal, change into the working directory:
+
+➜  Ansible_AVD cd AVD_L2LS
+Verify you’re in the directory of /home/coder/project/labfiles/Ansible_AVD/AVD_L2LS by running the pwd command, which will show your current directory.
+
+➜  AVD_L2LS pwd
+/home/coder/project/labfiles/Automation-CodeRepo/Ansible_AVD/AVD_L2LS
+
+Run the build_fabric.yml playbook by running the command ansible-playbook playbooks/build_fabric.yml to generate the fabric configuration and documentation: (The output below has been truncated.)
+
+Example output:
+
+➜  AVD_L2LS ansible-playbook playbooks/build_fabric.yml
+...
+<output omitted>
+TASK [arista.avd.eos_designs : Generate device configuration in structured format]
+changed: [spine1 -> localhost]
+changed: [leaf1 -> localhost]
+changed: [spine2 -> localhost]
+changed: [leaf2 -> localhost]
+changed: [leaf3 -> localhost]
+changed: [leaf4 -> localhost]
+
+TASK [arista.avd.eos_cli_config_gen : Generate EOS intended configuration and device documentation]
+changed: [spine1 -> localhost]
+changed: [leaf1 -> localhost]
+changed: [leaf3 -> localhost]
+changed: [spine2 -> localhost]
+changed: [leaf2 -> localhost]
+changed: [leaf4 -> localhost]
+...
+<output omitted>
+PLAY RECAP *******************************************************************************************************
+leaf1                      : ok=2    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+leaf2                      : ok=2    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+leaf3                      : ok=2    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+leaf4                      : ok=2    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+spine1                     : ok=10   changed=3    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0
+spine2                     : ok=2    changed=2    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+
+The build_fabric.yml playbook runs against the FABRIC inventory group and uses two AVD roles:
+
+arista.avd.eos_designs
+
+arista.avd.eos_cli_config_gen
+
+These roles work together to transform your data model into final device configurations.
+
+Role 1: arista.avd.eos_designs
+
+The figure below provides a visualization of the role’s inputs, outputs, and tasks in order executed by the eos_designs role.
+
+
+This is the core AVD design role.
+
+It reads all input data models from group_vars:
+
+FABRIC.yml
+
+NETWORK_SERVICES.yml
+
+ENDPOINT_CONNECT.yml
+
+It validates the inputs and builds a structured data model for each device.
+
+It generates:
+
+Structured YAML files (intermediate format)
+
+Fabric-level documentation
+
+You can see this in the output when the following task runs for every device:
+
+Generate device configuration in structured format
+Role 2: arista.avd.eos_cli_config_gen
+
+The figure below provides a visualization of the roles inputs, and outputs and tasks in order executed by the eos_cli_config_ge role.
+
+
+This role takes the structured data generated by the previous role and converts it into EOS CLI configuration.
+
+It renders final device configurations (.cfg files)
+
+It generates device-level documentation
+
+It prepares the configurations that will later be deployed
+
+You can see this step in the output when the following task runs.
+
+Generate EOS intended configuration and device documentation
+How the workflow works
+
+eos_designs: builds the intended state (structured YAML)
+
+eos_cli_config_gen: converts it into actual EOS CLI configuration
+
+This separation allows AVD to clearly distinguish between what you want (data model) and how it is rendered (templates and EOS syntax)
+
+This will create new directories called intended and documentation and will populate them with files.
+
+The intended directory contains both the intermediary EOS config (in YAML) in a directory called structured_configs, as well as configs, which contain the configlets that will be uploaded.
+
+
+The structured_config files are a YAML representation of the desired configuration state, which is used (automatically in this case) to generate the EOS syntax files under intended.
+
+
+Under the configs directory, you can click on them to explore the configurations generated. Leaf1.cfg, for example, is over 100 lines of newly generated configuration based on the data models.
+
+
+Note
+
+The build_fabric.yml playbook does not push configuration to devices. It only generates the intended configuration and documentation.
+
+Below is a sample of the config generated for leaf1:
+
+!
+no enable password
+no aaa root
+!
+vlan internal order ascending range 1006 1199
+!
+transceiver qsfp default-mode 4x10G
+!
+service routing protocols model multi-agent
+!
+hostname leaf1
+!
+spanning-tree mode mstp
+no spanning-tree vlan-id 4094
+spanning-tree mst 0 priority 16384
+!
+vlan 10
+   name Ten
+!
+vlan 4094
+   name MLAG
+   trunk group MLAG
+!
+vrf instance MGMT
+!
+interface Port-Channel1
+   description MLAG_leaf2_Port-Channel1
+   no shutdown
+   switchport mode trunk
+   switchport trunk group MLAG
+   switchport
+!
+interface Port-Channel3
+   description L2_SPINES_Port-Channel3
+   no shutdown
+   switchport trunk allowed vlan 10
+   switchport mode trunk
+   switchport
+   mlag 3
+!
+interface Port-Channel7
+   description PortChannel host1
+   no shutdown
+   switchport access vlan 10
+   switchport mode access
+   switchport
+   mlag 7
+   spanning-tree portfast
+!
+interface Ethernet1
+   description MLAG_leaf2_Ethernet1
+   no shutdown
+   channel-group 1 mode active
+!
+interface Ethernet2
+   description MLAG_leaf2_Ethernet2
+   no shutdown
+   channel-group 1 mode active
+!
+interface Ethernet3
+   description L2_spine1_Ethernet3
+   no shutdown
+   channel-group 3 mode active
+!
+interface Ethernet4
+   description L2_spine2_Ethernet3
+   no shutdown
+   channel-group 3 mode active
+!
+interface Ethernet7
+   description SERVER_host1_Ethernet1
+   no shutdown
+   channel-group 7 mode active
+!
+interface Management1
+   description OOB_MANAGEMENT
+   no shutdown
+   vrf MGMT
+   ip address 192.168.0.21/24
+!
+interface Vlan4094
+   description MLAG
+   no shutdown
+   mtu 1500
+   no autostate
+   ip address 10.1.253.0/31
+no ip routing vrf MGMT
+!
+mlag configuration
+   domain-id mlag1
+   local-interface Vlan4094
+   peer-address 10.1.253.1
+   peer-link Port-Channel1
+   reload-delay mlag 300
+   reload-delay non-mlag 330
+!
+end
+Below is a sample of the config generated for spine1 (note there is no BGP in this L2LS design). The spines host SVIs and provide Anycast Gateway (VARP) for inter-VLAN routing.
+
+!
+no enable password
+no aaa root
+!
+vlan internal order ascending range 1006 1199
+!
+transceiver qsfp default-mode 4x10G
+!
+service routing protocols model multi-agent
+!
+hostname spine1
+!
+spanning-tree mode mstp
+no spanning-tree vlan-id 4093-4094
+spanning-tree mst 0 priority 4096
+!
+vlan 10
+   name Ten
+!
+vlan 20
+   name Twenty
+!
+vlan 3009
+   name MLAG_L3_VRF_default
+   trunk group MLAG
+!
+vlan 4094
+   name MLAG
+   trunk group MLAG
+!
+vrf instance MGMT
+!
+interface Port-Channel1
+   description MLAG_spine2_Port-Channel1
+   no shutdown
+   switchport mode trunk
+   switchport trunk group MLAG
+   switchport
+!
+interface Port-Channel3
+   description L2_mlag1_Port-Channel3
+   no shutdown
+   switchport trunk allowed vlan 10
+   switchport mode trunk
+   switchport
+   mlag 3
+!
+interface Port-Channel5
+   description L2_mlag2_Port-Channel3
+   no shutdown
+   switchport trunk allowed vlan 20
+   switchport mode trunk
+   switchport
+   mlag 5
+!
+interface Ethernet1
+   description MLAG_spine2_Ethernet1
+   no shutdown
+   channel-group 1 mode active
+!
+interface Ethernet2
+   description MLAG_spine2_Ethernet2
+   no shutdown
+   channel-group 1 mode active
+!
+interface Ethernet3
+   description L2_leaf1_Ethernet3
+   no shutdown
+   channel-group 3 mode active
+!
+interface Ethernet4
+   description L2_leaf2_Ethernet3
+   no shutdown
+   channel-group 3 mode active
+!
+interface Ethernet5
+   description L2_leaf3_Ethernet3
+   no shutdown
+   channel-group 5 mode active
+!
+interface Ethernet6
+   description L2_leaf4_Ethernet3
+   no shutdown
+   channel-group 5 mode active
+!
+interface Loopback0
+   description ROUTER_ID
+   no shutdown
+   ip address 10.1.252.1/32
+!
+interface Management1
+   description OOB_MANAGEMENT
+   no shutdown
+   vrf MGMT
+   ip address 192.168.0.11/24
+!
+interface Vlan10
+   description Ten
+   no shutdown
+   ip address 10.10.10.2/24
+   ip virtual-router address 10.10.10.1
+!
+interface Vlan20
+   description Twenty
+   no shutdown
+   ip address 10.20.20.2/24
+   ip virtual-router address 10.20.20.1
+!
+interface Vlan3009
+   description MLAG_L3_VRF_default
+   no shutdown
+   mtu 1500
+   vrf default
+   ip address 10.1.253.2/31
+!
+interface Vlan4094
+   description MLAG
+   no shutdown
+   mtu 1500
+   no autostate
+   ip address 10.1.253.0/31
+!
+ip virtual-router mac-address 00:1c:73:00:dc:01
+!
+ip routing
+no ip routing vrf MGMT
+!
+ip prefix-list PL-MLAG-PEER-VRFS
+   seq 10 permit 10.1.253.2/31
+!
+mlag configuration
+   domain-id SPINES
+   local-interface Vlan4094
+   peer-address 10.1.253.1
+   peer-link Port-Channel1
+   reload-delay mlag 300
+   reload-delay non-mlag 330
+!
+route-map RM-CONN-2-BGP-VRFS deny 10
+   match ip address prefix-list PL-MLAG-PEER-VRFS
+!
+route-map RM-CONN-2-BGP-VRFS permit 20
+!
+end
+Task 5: Review the Configuration Documentation
+In this task, you will examine the auto-generated documentation created by AVD during the build process. This documentation provides a structured and human-readable summary of the intended fabric configuration.
+
+In the IDE, navigate to the documentation/ directory.
+
+Open the fabric/ subdirectory, then right-click on the file FABRIC-documentation.md and select Open Preview.
+
+
+The fabric documentation provides a complete overview of the entire topology and design.
+
+It includes:
+
+Fabric inventory (spines and leafs)
+
+Management IP addressing
+
+Physical topology and connectivity
+
+IP allocation (loopbacks, MLAG, uplinks)
+
+Connected endpoints and port profiles
+
+You will notice a structured Table of Contents, which allows you to quickly navigate through the different sections.
+
+
+For example, the documentation includes:
+
+Fabric Switches and Management IP Lists all devices with their roles, platform, and management IP addresses.
+
+Fabric Topology Shows how each device is physically connected, including MLAG peer links and uplinks to spines.
+
+Loopback Interfaces Displays loopback IP allocation used for routing and identification.
+
+Connected Endpoints Summarizes how hosts are connected to the fabric, including:
+
+Switch and interface mapping
+
+Port-channels (MLAG)
+
+VLAN assignment
+
+Port profiles applied
+
+Port Profiles Lists all defined profiles and how they are used across the fabric.
+
+Below is an example snippet from the generated fabric documentation:
+
+Fabric Switches and Management IP
+POD     Type     Node    Management IP     Platform
+FABRIC  l2leaf   leaf1   192.168.0.21/24   vEOS-lab
+FABRIC  l3spine  spine1  192.168.0.11/24   vEOS-lab
+
+Fabric Topology
+Type    Node    Interface    Peer Node
+l2leaf  leaf1   Ethernet3    spine1
+l2leaf  leaf1   Ethernet4    spine2
+
+Servers
+Name   Device   Port-Channel   VLAN   Profile
+host1  leaf1    Po7             10     PP-VLAN10
+host3  leaf3    Po7             20     PP-VLAN20
+This documentation gives you a full fabric-level view, allowing you to validate:
+
+Topology correctness
+
+Addressing consistency
+
+Endpoint connectivity
+
+Service placement
+
+Open the devices/ subdirectory, then right-click on the file leaf1.md and select Open Preview.
+
+
+Review the contents of leaf1.md to understand how AVD documents the intended configuration.
+
+The device documentation is structured into multiple sections, each representing a specific feature or configuration area.
+
+For example, the Table of Contents includes:
+
+Management
+
+MLAG
+
+Spanning Tree
+
+VLANs
+
+Interfaces
+
+Routing
+
+VRFs
+
+This allows you to quickly navigate to any part of the configuration.
+
+This file serves as a human-readable version of the intended configuration and is especially useful for validation before deployment.
+
+
+Management Section
+
+This section shows the management interface configuration:
+
+Management IP address
+
+VRF assignment
+
+Interface configuration
+
+For example:
+
+interface Management1
+   description OOB_MANAGEMENT
+   vrf MGMT
+   ip address 192.168.0.21/24
+MLAG Section
+
+This section summarizes the MLAG configuration for the device:
+
+MLAG domain ID
+
+Peer address
+
+Peer-link interface
+
+domain-id mlag1
+peer-address 10.1.253.1
+peer-link Port-Channel1
+This confirms that leaf1 is paired with leaf2 in an MLAG configuration. :contentReference[oaicite:0]{index=0}
+
+Spanning Tree Section
+
+Here you can verify the spanning-tree mode and priority:
+
+MSTP is enabled
+
+Priority is set to 16384 for leaf switches
+
+spanning-tree mode mstp
+spanning-tree mst 0 priority 16384
+VLANs Section
+
+This section shows all VLANs configured on the device:
+
+VLAN 10 for user traffic
+
+VLAN 4094 reserved for MLAG
+
+vlan 10
+vlan 4094
+Interfaces Section
+
+This is one of the most important sections. It shows how all interfaces are configured.
+
+You can clearly see:
+
+MLAG peer links (Ethernet1/2 → Port-Channel1)
+
+Uplinks to spines (Ethernet3/4 → Port-Channel3)
+
+Server connection (Ethernet7 → Port-Channel7)
+
+interface Ethernet7
+   description SERVER_host1_Ethernet1
+   channel-group 7 mode active
+This directly matches what you defined earlier in ENDPOINT_CONNECT.yml.
+
+Port-Channel Section
+
+This section shows how AVD builds logical interfaces:
+
+Port-Channel1 → MLAG peer-link
+
+Port-Channel3 → Uplinks to spines
+
+Port-Channel7 → Server connection
+
+interface Port-Channel7
+   switchport access vlan 10
+   mlag 7
+This confirms that the server is connected using MLAG.
+
+VLAN Interface Section
+
+This section shows the MLAG SVI used for peer communication:
+
+interface Vlan4094
+   ip address 10.1.253.0/31
+Routing Section
+
+Since this is an L2LS design:
+
+Routing is disabled in the default VRF
+
+Only management VRF exists
+
+no ip routing vrf MGMT
+VRF Section
+
+This confirms that only the MGMT VRF is configured:
+
+vrf instance MGMT
+—
+
+By reviewing this report, you can clearly see how AVD transforms your data model into a complete device configuration.
+
+Note
+
+The leaf1.md file is not just documentation. It acts as a validation tool that allows you to confirm:
+
+MLAG pairing is correct
+
+VLANs are assigned properly
+
+Interfaces match the topology
+
+Endpoints are connected as expected
+
+Always review this output before deploying configurations to the network.
+
+Explore other device reports by clicking through additional Markdown files in the devices/ directory.
+
+Task 6: Deploy Configurations to CloudVision
+In this task, you will deploy the rendered fabric configurations to CloudVision Portal (CVP).
+
+AVD supports two main approaches to deploy configurations:
+
+Directly to devices using eAPI
+
+Indirectly through CloudVision
+
+In this lab, you use the CloudVision-based approach. This method uploads the generated configurations to CloudVision, attaches them to the correct devices, and prepares the changes for review and execution through Change Control.
+
+First, let’s review the deploy_fabric.yml playbook.
+
+From your Programmability IDE, open the deploy_fabric.yml file, found under the playbooks directory.
+
+
+This playbook runs against the FABRIC inventory group, but instead of connecting to the devices directly, it connects to CloudVision and uses the credentials stored for cvp1 in the inventory.
+
+The variables used in this playbook define how the role connects to CloudVision:
+
+cv_server specifies the CloudVision server IP address.
+
+cv_username and cv_password pull the CloudVision credentials from the inventory.
+
+cv_verify_certs: false disables certificate validation, which is useful in this lab because CVP uses a self-signed certificate.
+
+cv_run_change_control: false tells the role to prepare the configuration in CloudVision without automatically executing the change control.
+
+This means the playbook will upload and attach the generated configurations, but you will still review, approve, and execute the change manually from the CloudVision interface.
+
+Tip
+
+This playbook is responsible for deploying the fabric configuration to CloudVision. It leverages the arista.avd.cv_deploy role.
+
+The figure below provides a visualization of the role’s inputs, outputs, and tasks in order executed by the cv_deploy role.
+
+
+Here is a summary of the key tasks performed by the role:
+
+The arista.avd.cv_deploy role performs the following actions:
+
+Reads the inventory and the generated AVD outputs
+
+Locates the device configurations generated earlier by arista.avd.eos_cli_config_gen
+
+Builds the CloudVision container and device assignment model
+
+Uploads the generated configurations as configlets
+
+Attaches configlets to the correct devices
+
+Prepares the CloudVision changes for approval and execution
+
+Because cv_run_change_control is set to false, the role does not automatically execute the change control. It leaves that final step for you to complete manually in CloudVision.
+
+Note
+
+The role arista.avd.eos_config_deploy_cvp has been deprecated and will be removed in AVD version 6.0.0.
+
+If you are maintaining older playbooks, you should migrate to the new arista.avd.cv_deploy role by replacing all instances of arista.avd.eos_config_deploy_cvp with arista.avd.cv_deploy in your playbooks, and review the new role’s documentation for any updated variables or usage patterns.
+
+Next, let’s deploy the configurations to CloudVision by running the playbook.
+
+From your terminal, run the following command:
+
+ansible-playbook playbooks/deploy_fabric.yml
+Example output:
+
+➜  AVD_L2LS ansible-playbook playbooks/deploy_fabric.yml
+
+PLAY [Deploy fabric to CVP] **********************************************
+
+TASK [arista.avd.cv_deploy : Verify Requirements] ***************************
+AVD version 6.1.0
+ok: [spine1 -> localhost]
+
+TASK [arista.avd.cv_deploy : Deploy device configurations and tags to CloudVision] ***********************
+/home/coder/.local/lib/python3.12/site-packages/urllib3/connectionpool.py:1097: InsecureRequestWarning: Unverified HTTPS request is being made to host '192.168.0.5'. Adding certificate verification is strongly advised. See: https://urllib3.readthedocs.io/en/latest/advanced-usage.html#tls-warnings
+warnings.warn(
+changed: [spine1 -> localhost]
+
+PLAY RECAP *******************************
+spine1                     : ok=2    changed=1    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0
+
+Note
+
+You can ignore the InsecureRequestWarning message. It is expected in this lab because CloudVision is using a self-signed certificate and certificate verification is disabled.
+
+This process configures the Static Configuration Studio in CloudVision, uploads the generated configlets, attaches them to the correct devices, and creates a change control that you can later approve and execute.
+
+Verify the Static Configuration Studio in CloudVision.
+
+Open CloudVision from your lab environment.
+
+From the left bar, Navigate to Provisioning, and choose Studios from the left menu.
+
+Notice that the Static Configuration Studio is now marked as In Use.
+
+
+Open the Static Configuration Studio.
+
+Under the Overview tab, notice that the playbook created a new container called AVD Configurations and assigned all fabric devices to it.
+
+
+Click on one of the devices, such as leaf1. Notice that a Configlet called AVD-Leaf1 has been created and attached to the device. Feel free to check other devices to confirm that the configlets were created and attached correctly.
+
+
+To check the created configlets, Click on the Configlet Library tab. Here you will see all the configlets created by the playbook. You can click on any of them to view the configuration.
+
+
+Approve and execute the change control.
+
+Navigate to Provisioning > Change Control from the left menu. Notice that a new change control has been created but is still in a Pending state.
+
+Click on the change control to open it.
+
+
+You can scroll through the various proposed changes. The change control can only be executed once it has been approved.
+
+Click on Review and Approve in the upper right corner.
+
+
+Click on Approve in the lower right-hand corner. (You can ignore the warnings; nothing needs to be done with those.)
+
+
+This will bring you back to the change control page.
+
+Execute the change control.
+
+Click on the Execute Change Control button in the upper right-hand corner.
+
+
+In the confirmation window, click the Execute button.
+
+The change control process will start. It usually completes in less than 30 seconds, though it may take longer depending on server load.
+
+Once completed, you’ll see green checks for each device, and the status will show a green “Completed”
+
+
+This confirms that the L2LS fabric configuration has been successfully deployed to all devices using CloudVision.
+
+Task 7: Verify Changes on the Fabric
+In this task, you will confirm that the deployed configurations are active across the fabric — on both spines and leafs.
+
+Connect to spine1 from the Programmability IDE.
+
+From the terminal, SSH into spine1 with the command ssh arista@spine1. You should be allowed in without a password prompt (the switches have an SSH key installed).
+
+➜  AVD_L2LS ssh arista@spine1
+spine1#
+Verify MLAG status on spine1.
+
+Run the command show mlag to see if the MLAG has been configured.
+
+spine1#show mlag
+MLAG Configuration:
+domain-id                          :              SPINES
+local-interface                    :            Vlan4094
+peer-address                       :          10.1.253.1
+peer-link                          :       Port-Channel1
+hb-peer-address                    :             0.0.0.0
+peer-config                        :          consistent
+
+MLAG Status:
+state                              :              Active
+negotiation status                 :           Connected
+peer-link status                   :                  Up
+local-int status                   :                  Up
+system-id                          :   02:1c:73:10:33:5d
+dual-primary detection             :            Disabled
+dual-primary interface errdisabled :               False
+
+MLAG Ports:
+Disabled                           :                   0
+Configured                         :                   0
+Inactive                           :                   0
+Active-partial                     :                   0
+Active-full                        :                   2
+You should observe:
+
+MLAG state is Active
+
+Peer-link status is Up
+
+Two Active-full MLAG ports (connections toward the leaf pairs)
+
+This confirms that the spine MLAG pair is operating correctly.
+
+Next, let’s verify the VARP configuration by issuing the command show ip virtual-router
+
+spine1#show ip virtual-router
+IP virtual router is configured with MAC address: 001c.7300.dc01
+IP virtual router address subnet routes not enabled
+MAC address advertisement interval: 30 seconds
+
+Protocol: U - Up, D - Down, T - Testing, UN - Unknown
+          NP - Not Present, LLD - Lower Layer Down
+
+Interface       Vrf           Virtual IP Address       Protocol       State
+--------------- ------------- ------------------------ -------------- ------
+Vl10            default       10.10.10.1               U              active
+Vl20            default       10.20.20.1               U              active
+Both VLAN 10 and VLAN 20 Anycast Gateway IPs should be visible and in an active state:
+
+VLAN 10 → 10.10.10.1
+
+VLAN 20 → 10.20.20.1
+
+This confirms that the spines are providing inter-VLAN routing as designed.
+
+Connect to leaf1 from the IDE.
+
+From the terminal, SSH into leaf1 with the command ssh arista@leaf1. You should be allowed in without a password prompt (the switches have an SSH key installed).
+
+➜  AVD_L2LS ssh arista@leaf1
+leaf1#
+You should be logged in without a password prompt (an SSH key is pre-installed).
+
+Verify that the MLAG domain is Active and peer-links are Up.
+
+Run the command show mlag to see if the MLAG has been configured.
+
+leaf1#show mlag
+MLAG Configuration:
+domain-id                          :               mlag1
+local-interface                    :            Vlan4094
+peer-address                       :          10.1.253.1
+peer-link                          :       Port-Channel1
+hb-peer-address                    :             0.0.0.0
+peer-config                        :          consistent
+
+MLAG Status:
+state                              :              Active
+negotiation status                 :           Connected
+peer-link status                   :                  Up
+local-int status                   :                  Up
+system-id                          :   02:1c:73:32:07:cb
+dual-primary detection             :            Disabled
+dual-primary interface errdisabled :               False
+
+MLAG Ports:
+Disabled                           :                   0
+Configured                         :                   0
+Inactive                           :                   1
+Active-partial                     :                   0
+Active-full                        :                   1
+You should observe:
+
+MLAG state is Active
+
+Peer-link is Up
+
+One Active-full port (uplink to spines)
+
+One Inactive port (server connection)
+
+The inactive port corresponds to host1, which has not been configured yet.
+
+Repeat the same process to verify the MLAG status on the other devices (leaf2, leaf3, leaf4, spine2).
+
+You should observe similar results across the fabric:
+
+MLAG peer-links are Up
+
+Spine connections are Active
+
+Server-facing ports may appear Inactive
+
+Note
+
+On leaf3 and leaf4, you will see an inactive port for host3. This is expected, as endpoint devices are not yet configured.
+
+By completing these checks, you confirm:
+
+MLAG is operational across both spine and leaf layers
+
+Spines are providing Anycast Gateway routing
+
+Uplink connectivity between leafs and spines is working
+
+Inactive ports correctly reflect endpoints that are not yet connected
+
+The fabric is now validated and ready for endpoint connectivity in the next task.
+
+Task 8: Configure and Validate Host Connectivity
+In this task, you will configure host1 and host3 with port-channels, assign VLANs, and validate connectivity through the fabric.
+
+Log into host1.
+
+Open a new terminal session by clicking the “+” button in the IDE.
+
+Then SSH to host1 with the command ssh arista@host1.
+
+➜  project ssh arista@host1
+
+The authenticity of host 'host1 (192.168.0.51)' can't be established.
+ED25519 key fingerprint is SHA256:GgYxz/x3JtApPG4ijdkOYOO4D4FqMHZREAcm8y6AgAQ.
+This key is not known by any other names.
+Are you sure you want to continue connecting (yes/no/[fingerprint])? yes
+Warning: Permanently added 'host1' (ED25519) to the list of known hosts.
+
+host1#
+If prompted, accept the SSH key by typing yes and pressing Enter.
+
+Configure host1.
+
+Copy and paste the following configuration:
+
+conf
+vlan 10
+interface Ethernet1-2
+ channel-group 1 mode active
+interface Port-Channel1
+ switchport
+ switchport mode access
+ switchport access vlan 10
+interface Vlan10
+ ip address 10.10.10.100/24
+ no shutdown
+ip route 0.0.0.0/0 10.10.10.1
+This configuration:
+
+Create a port-channel using Ethernet1–2.
+
+Assign the port-channel as an access port in VLAN 10.
+
+Create a VLAN interface for VLAN 10 and assign IP 10.10.10.100/24.
+
+Configure a default route via 10.10.10.1 (the Anycast Gateway on the spines).
+
+Example:
+
+host1#conf
+host1(config)#vlan 10
+host1(config)#int e1-2
+host1(config-if-Et1-2)#channel-group 1 mode active
+host1(config-if-Et1-2)#int po1
+host1(config-if-Po1)#switchport
+host1(config-if-Po1)#switchport mode access
+host1(config-if-Po1)#switchport access vlan 10
+host1(config)#interface vlan 10
+host1(config-if-Vl10)#ip address 10.10.10.100/24
+host1(config-if-Vl10)#no shutdown
+host1(config-if-Po1)#ip route 0.0.0.0/0 10.10.10.1
+Test connectivity to the default gateway (10.10.10.1):
+
+host1(config)#ping 10.10.10.1
+PING 10.10.10.1 (10.10.10.1) 72(100) bytes of data.
+80 bytes from 10.10.10.1: icmp_seq=1 ttl=64 time=36.3 ms
+80 bytes from 10.10.10.1: icmp_seq=2 ttl=64 time=26.7 ms
+80 bytes from 10.10.10.1: icmp_seq=3 ttl=64 time=22.6 ms
+80 bytes from 10.10.10.1: icmp_seq=4 ttl=64 time=8.11 ms
+80 bytes from 10.10.10.1: icmp_seq=5 ttl=64 time=6.56 ms
+You should see successful replies, confirming host1 can reach its Anycast Gateway.
+
+Note
+
+The 10.10.10.1 IP address is the anycast gateway configured on the spines for VLAN 10.
+
+Repeat the same process to configure host3
+
+Connect to host3 by opening a new terminal session and running the command ssh arista@host3.
+
+➜  project ssh arista@host3
+host3#
+Create a port-channel using Ethernet1–2.
+
+Assign the port-channel as an access port in VLAN 20.
+
+Create a VLAN interface for VLAN 20 and assign IP 10.20.20.200/24.
+
+Configure a default route via 10.20.20.1 (the Anycast Gateway on the spines).
+
+Copy and paste the following configuration:
+
+conf
+vlan 20
+interface Ethernet1-2
+ channel-group 3 mode active
+interface Port-Channel3
+ switchport
+ switchport mode access
+ switchport access vlan 20
+interface Vlan20
+ ip address 10.20.20.200/24
+ no shutdown
+ip route 0.0.0.0/0 10.20.20.1
+Example:
+
+host3#conf
+host3(config)#vlan 20
+host3(config)#int e1-2
+host3(config-if-Et1-2)#channel-group 3 mode active
+host3(config-if-Et1-2)#int po3
+host3(config-if-Po3)#switchport
+host3(config-if-Po3)#switchport mode access
+host3(config-if-Po3)#switchport access vlan 20
+host3(config)#interface vlan 20
+host3(config-if-Vl20)#ip address 10.20.20.200/24
+host3(config-if-Vl20)#no shutdown
+host3(config-if-Vl20)#ip route 0.0.0.0/0 10.20.20.1
+Test connectivity to the default gateway (10.20.20.1):
+
+host3(config)#ping 10.20.20.1
+PING 10.20.20.1 (10.20.20.1) 72(100) bytes of data.
+80 bytes from 10.20.20.1: icmp_seq=1 ttl=64 time=36.3 ms
+80 bytes from 10.20.20.1: icmp_seq=2 ttl=64 time=26.7 ms
+80 bytes from 10.20.20.1: icmp_seq=3 ttl=64 time=22.6 ms
+80 bytes from 10.20.20.1: icmp_seq=4 ttl=64 time=8.11 ms
+80 bytes from 10.20.20.1: icmp_seq=5 ttl=64 time=6.56 ms
+You should see successful replies, confirming host3 can reach its Anycast Gateway.
+
+Note
+
+The 10.20.20.1 IP address is the anycast gateway configured on the spines for VLAN 20.
+
+Validate end-to-end connectivity.
+
+From host1, ping 10.20.20.200 (host3).
+
+host1(config)#ping 10.20.20.200
+PING 10.20.20.200 (10.20.20.200) 72(100) bytes of data.
+80 bytes from 10.20.20.200: icmp_seq=1 ttl=63 time=32.8 ms
+80 bytes from 10.20.20.200: icmp_seq=2 ttl=63 time=22.9 ms
+80 bytes from 10.20.20.200: icmp_seq=3 ttl=63 time=18.4 ms
+80 bytes from 10.20.20.200: icmp_seq=4 ttl=63 time=16.8 ms
+80 bytes from 10.20.20.200: icmp_seq=5 ttl=63 time=10.4 ms
+
+--- 10.20.20.200 ping statistics ---
+5 packets transmitted, 5 received, 0% packet loss, time 61ms
+rtt min/avg/max/mdev = 10.403/20.258/32.807/7.442 ms, pipe 4, ipg/ewma 15.245/26.045 ms
+You should see successful replies, confirming cross-VLAN communication through the spines.
+
+At this point, both hosts are configured and able to communicate across the L2LS fabric using the spines as Anycast Gateways.
+
+Lab Summary
+In this lab, you successfully built and deployed an L2LS fabric using Arista AVD and Ansible. The process included preparing data models, generating configurations, deploying them to CloudVision, and verifying connectivity.
+
+Key Points:
+
+Utilized Arista AVD and Ansible to automate fabric configuration and documentation.
+
+Prepared inventory and data model files for fabric topology, VLAN services, and endpoint connectivity.
+
+Generated device configurations and documentation using the build playbook.
+
+Deployed configurations to CloudVision and executed change control tasks.
+
+Verified MLAG pairings on spines and leafs, along with Anycast Gateway (VARP) for inter-VLAN routing.
+
+Configured host connectivity and validated reachability to the default gateways and across VLANs.
+
+By completing this lab, you experienced the full automation lifecycle: from preparing input data models, to generating configurations, deploying them through CloudVision, validating the deployment, and confirming end-to-end host connectivity.
+
+END OF LAB

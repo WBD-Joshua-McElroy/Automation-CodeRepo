@@ -1,0 +1,528 @@
+Understanding Structured Data: XML, JSON, and YAML
+When working with network automation, you’ll constantly interact with structured data formats. Whether you’re using APIs, reading switch output, or writing automation playbooks, three formats dominate the field:
+
+XML – used in older protocols and legacy systems.
+
+JSON – the most common format for APIs, including Arista’s eAPI.
+
+YAML – often used in configuration files and automation tools like Ansible.
+
+In this lab, you will learn how to recognize and work with each of these formats. You’ll also practice reading and editing JSON data, which is especially important when working with show commands in Arista EOS or when building payloads for automation tasks.
+
+Lab Objectives
+By the end of this lab, you will be able to:
+
+Identify the structure and syntax of XML, JSON, and YAML.
+
+Read and extract information from structured data.
+
+Understand how Arista EOS uses JSON for command output.
+
+Apply these skills to real-world network automation tasks.
+
+Task 1: Exploring XML
+XML (eXtensible Markup Language) is a tag-based format that was widely used for data representation and exchange, especially in legacy network management systems and some southbound interfaces.
+
+Although it’s less common in modern automation workflows, it’s still important to recognize and parse it when encountered in network environments.
+
+From your lab environment, open the Prognmability IDE
+
+
+You can find the password for the IDE in the Passwords section of your lab environment.
+
+
+From your IDE, Navigate to the labfiles/Automation-CodeRepo/Data_Structures directory.
+
+Open the file named xml_data.xml. This file contains a simple XML structure representing network interface data.
+
+Below is a simple XML representation of network interface data:
+
+<interfaces>
+  <interface>
+    <name>Ethernet1</name>
+    <status>up</status>
+    <speed>1000</speed>
+  </interface>
+  <interface>
+    <name>Ethernet2</name>
+    <status>down</status>
+    <speed>1000</speed>
+  </interface>
+</interfaces>
+Reading the Structure
+
+The root element is <interfaces>.
+
+Each <interface> element represents one interface on the device.
+
+Inside each <interface>, there are child elements: <name>, <status>, and <speed>.
+
+The <name> element contains the interface name, the <status> element indicates whether the interface is up or down, and the <speed> element shows the speed of the interface.
+
+
+Now that you understand the structure, let’s see how to parse this XML data using Python.
+
+Create a new Python file in the same directory and name it parse_xml.py. This file will contain the code to read and process the XML data.
+
+In parse_xml.py, write the code to parse the XML data and extract the interface names that are currently “up”. You will use Python’s built-in libraries to achieve this.
+
+This code have the XML data stored in a string variable called xml_data. You can use Python’s built-in libraries to parse and extract information from it.
+
+We will Use the built-in xml.etree.ElementTree module in Python to read and process this structure:
+
+import xml.etree.ElementTree as ET
+
+xml_data = '''
+<interfaces>
+  <interface>
+    <name>Ethernet1</name>
+    <status>up</status>
+    <speed>1000</speed>
+  </interface>
+  <interface>
+    <name>Ethernet2</name>
+    <status>down</status>
+    <speed>1000</speed>
+  </interface>
+</interfaces>
+'''
+
+root = ET.fromstring(xml_data)
+
+for intf in root.findall('interface'):
+    name = intf.find('name').text
+    status = intf.find('status').text
+    if status == 'up':
+        print(f"{name} is UP")
+From the terminal in your IDE, navigate to the Data_Structures directory and run the script:
+
+cd labfiles/Automation-CodeRepo/Data_Structures
+python3 parse_xml.py
+Expected Output:
+
+Ethernet1 is UP
+Note
+
+Make sure that you are in the same directory as the parse_xml.py file when running the command.
+
+
+Now you have successfully parsed the XML data and extracted the information about interfaces that are currently “up”.
+
+You can also use the xmltodict library, which simplifies XML parsing by converting it into a Python dictionary.
+
+Start by installing the library if you haven’t already:
+
+pip install xmltodict
+
+Next, modify your script to use xmltodict.
+
+import xmltodict
+
+xml_data = '''
+<interfaces>
+  <interface>
+    <name>Ethernet1</name>
+    <status>up</status>
+    <speed>1000</speed>
+  </interface>
+  <interface>
+    <name>Ethernet2</name>
+    <status>down</status>
+    <speed>1000</speed>
+  </interface>
+</interfaces>
+'''
+
+parsed = xmltodict.parse(xml_data)
+for intf in parsed['interfaces']['interface']:
+    if intf['status'] == 'up':
+        print(f"{intf['name']} is UP")
+Rerun the script:
+
+python3 parse_xml.py
+This code will produce the same output as before, but using a more Pythonic approach to handle XML data.
+
+
+Note
+
+While Arista eAPI does not use XML, it’s helpful to understand this format if you’re working in environments where legacy systems or XML-based southbound protocols like NETCONF are in use.
+
+Task 2: Exploring JSON
+JSON (JavaScript Object Notation) is one of the most important data formats in network automation. It is lightweight, easy to read, and works seamlessly with most APIs and CLI tools — including Arista EOS.
+
+In this task, you’ll first learn how JSON works through a simple example, then you’ll extract information from a real JSON response generated by an Arista switch.
+
+From your IDE, navigate to the labfiles/Automation-CodeRepo/Data_Structures directory.
+
+Open the file named json_data.json. This file contains a simple JSON structure reprresenting fruit data.
+
+{
+  "fruits": [
+    {"name": "apple", "calories": 95},
+    {"name": "banana", "calories": 105},
+    {"name": "orange", "calories": 45}
+  ]
+}
+Read the Structure
+
+The root element is an object containing a single key, “fruits”.
+
+The value of “fruits” is an array of objects, each representing a fruit.
+
+Each fruit object has two keys: “name” and “calories”.
+
+The “name” key contains the name of the fruit, and the “calories” key contains the calorie count for that fruit.
+
+
+Create a new Python file in the same directory and name it parse_json.py. This file will contain the code to read and process the JSON data.
+
+In parse_json.py, write the code to parse the JSON data and extract the names of fruits that have more than 50 calories. You will use Python’s built-in json library to achieve this.
+
+This code has the JSON data stored in a string variable called json_data. You can use Python’s built-in libraries to parse and extract information from it.
+
+Use the built-in json module in Python to read and process this structure:
+
+import json
+
+json_data = '''
+{
+  "fruits": [
+    {"name": "apple", "calories": 95},
+    {"name": "banana", "calories": 105},
+    {"name": "orange", "calories": 45}
+  ]
+}
+'''
+
+data = json.loads(json_data)
+
+for fruit in data['fruits']:
+    if fruit['calories'] > 50:
+        print(f"{fruit['name']} has more than 50 calories")
+From the terminal in your IDE, run the script:
+
+python3 parse_json.py
+Expected Output:
+
+apple has more than 50 calories
+banana has more than 50 calories
+This simple example shows how JSON is structured:
+
+Data is represented as key-value pairs.
+
+A list of objects is enclosed in square brackets [].
+
+Each object (like a fruit) is enclosed in curly braces {}.
+
+
+Now let’s look at another example of nested JSON data, which is more complex and similar to what you might encounter in real-world scenarios.
+
+Open the file named nested_json_data.json. This file contains a more complex JSON structure representing car data.
+
+{
+  "cars": [
+    {
+      "make": "Toyota",
+      "model": "Camry",
+      "year": 2020,
+      "features": {
+        "safety": ["ABS", "Airbags"],
+        "entertainment": ["Bluetooth", "Navigation"]
+      }
+    },
+    {
+      "make": "Honda",
+      "model": "Civic",
+      "year": 2019,
+      "features": {
+        "safety": ["ABS", "Lane Assist"],
+        "entertainment": ["Bluetooth"]
+      }
+    }
+  ]
+}
+Read the Structure:
+
+The root element is an object containing a single key, “cars”.
+
+The value of “cars” is an array of objects, each representing a car.
+
+Each car object has keys for “make”, “model”, “year”, and “features”.
+
+The “features” key contains another object with keys for “safety” and “entertainment”.
+
+The “safety” and “entertainment” keys contain arrays of strings representing the features of the car.
+
+The “make”, “model”, and “year” keys contain the car’s make, model, and year respectively.
+
+
+In the same parse_json.py file, modify the code to parse the nested JSON data and extract the make and model of cars that have “Bluetooth” as an entertainment feature.
+
+Update your code to handle the nested structure:
+
+This code has the JSON data stored in a string variable called nested_json_data. You can use Python’s built-in libraries to parse and extract information from it.
+
+Use the built-in json module in Python to read and process this structure:
+
+import json
+
+nested_json_data = '''
+{
+  "cars": [
+    {
+      "make": "Toyota",
+      "model": "Camry",
+      "year": 2020,
+      "features": {
+        "safety": ["ABS", "Airbags"],
+        "entertainment": ["Bluetooth", "Navigation"]
+      }
+    },
+    {
+      "make": "Honda",
+      "model": "Civic",
+      "year": 2019,
+      "features": {
+        "safety": ["ABS", "Lane Assist"],
+        "entertainment": ["Bluetooth"]
+      }
+    }
+  ]
+}
+'''
+
+data = json.loads(nested_json_data)
+
+for car in data['cars']:
+    if 'Bluetooth' in car['features']['entertainment']:
+        print(f"{car['make']} {car['model']} has Bluetooth")
+From the terminal in your IDE, run the script:
+
+python3 parse_json.py
+Expected Output:
+
+Toyota Camry has Bluetooth
+Honda Civic has Bluetooth
+This example demonstrates how to work with nested JSON structures, which are common in real-world applications.
+
+
+Now let’s work with real data from an Arista EOS device.
+
+Getting Data from the CLI
+
+From your terminal, connect to one of your Arista switches in the lab using SSH:
+
+ssh arista@leaf1
+On your Arista switch, run the following command to retrieve a summary of IP interfaces:
+
+leaf1# show ip interface brief
+
+Interface         IP Address            Status       Protocol
+----------------- --------------------- ------------ ---------
+Management1       192.168.0.21/24       up           up
+This command shows a human-readable table of interface status and IP addressing.
+
+
+Now run the same command, but with the | json filter to get the output in JSON format:
+
+leaf1# show ip interface brief | json
+{
+  "interfaces": {
+    "Management1": {
+      "name": "Management1",
+      "lineProtocolStatus": "up",
+      "interfaceStatus": "connected",
+      "mtu": 1500,
+      "ipv4Routable240": false,
+      "ipv4Routable0": false,
+      "interfaceAddress": {
+        "ipAddr": {
+          "address": "192.168.0.21",
+          "maskLen": 24
+        }
+      },
+      "nonRoutableClassEIntf": false
+    }
+  }
+}
+This is the same information — but in a structured, machine-readable format.
+
+
+Copy the JSON output from the terminal and paste it into a new file named arista_interfaces.json in your IDE.
+
+
+In the same directory, create a new Python file named parse_eos_json.py. This file will contain the code to read and process the JSON data from the Arista switch.
+
+In parse_eos_json.py, write the code to parse the JSON data and extract information about the Management1 interface. You will use Python’s built-in json library to achieve this.
+
+Paste the following code:
+
+import json
+
+with open("arista_interfaces.json") as f:
+    data = json.load(f)
+
+mgmt1 = data["interfaces"]["Management1"]
+ip = mgmt1["interfaceAddress"]["ipAddr"]["address"]
+status = mgmt1["interfaceStatus"]
+protocol = mgmt1["lineProtocolStatus"]
+mtu = mgmt1["mtu"]
+
+print(f"Interface: Management1")
+print(f"IP Address: {ip}")
+print(f"Status: {status}, Protocol: {protocol}")
+print(f"MTU: {mtu}")
+Run the script:
+
+python3 parse_eos_json.py
+Expected Output:
+
+Interface: Management1
+IP Address: 192.168.0.21
+Status: connected, Protocol: up
+MTU: 1500
+
+Note
+
+Using the | json command in EOS is essential for automation. You can build scripts to parse live output, check interface states, and take automated actions.
+
+Tip
+
+You can use Python’s json.load() to read from a file or json.loads() to parse a string directly.
+
+Task 3: Exploring YAML
+YAML (YAML Ain’t Markup Language) is a human-readable data format commonly used in automation tools like Ansible, Arista AVD, and CI/CD pipelines. It’s designed to be simple and easy to write by hand.
+
+While YAML is a superset of JSON (meaning anything written in JSON can also be represented in YAML), it uses indentation and line breaks instead of brackets and commas.
+
+From your IDE, navigate to the labfiles/Automation-CodeRepo/Data_Structures directory.
+
+Open the file named yaml_data.yaml. This file contains a simple YAML structure representing network interface data.
+
+---
+ interfaces:
+   - name: Ethernet1
+     status: up
+     speed: 1000
+   - name: Ethernet2
+     status: down
+     speed: 1000
+Observe the structure:
+
+The YAML file starts with ---, which is a common way to indicate the beginning of a YAML document.
+
+Each list item starts with a dash -.
+
+Key-value pairs are separated by colons.
+
+Indentation defines nesting (no brackets or braces).
+
+
+In this example, we have a list of interfaces, each with a name, status, and speed.
+
+The interfaces key contains a list of interface objects.
+
+Each interface object has three keys: name, status, and speed.
+
+The name key contains the interface name, the status key indicates whether the interface is up or down, and the speed key shows the speed of the interface.
+
+Note
+
+The indentation in YAML is crucial. It defines the structure and hierarchy of the data. Unlike JSON, YAML does not use brackets or commas, making it more readable for humans.
+
+This is equivalent to the following JSON:
+
+{
+  "interfaces": [
+    {"name": "Ethernet1", "status": "up", "speed": 1000},
+    {"name": "Ethernet2", "status": "down", "speed": 1000}
+  ]
+}
+Now let’s parse this YAML data using Python.
+
+Create a new Python script named parse_yaml.py in the same directory.
+
+Write the following code to load and parse the YAML content:
+
+import yaml
+
+with open("yaml_data.yaml") as f:
+    data = yaml.safe_load(f)
+
+for intf in data["interfaces"]:
+    if intf["status"] == "up":
+        print(f"{intf['name']} is UP")
+Run the script:
+
+python3 parse_yaml.py
+Expected Output:
+
+Ethernet1 is UP
+
+Tip
+
+YAML is used heavily in infrastructure as code. In Arista’s AVD, YAML is the primary format for input variables, fabric configuration, and device templates.
+
+Note
+
+If you get an error like ModuleNotFoundError: No module named 'yaml', install the required library using:
+
+pip install PyYAML
+Lab Summary
+In this lab, you explored the three most important data formats used in network automation: XML, JSON, and YAML.
+
+You practiced the following:
+
+Parsing XML
+
+Used ElementTree to extract interface data.
+
+Used xmltodict to simplify parsing into native Python dictionaries.
+
+Working with JSON
+
+Explored a simple fruit example to understand keys, values, and lists.
+
+Parsed real output from the Arista EOS CLI using the | json command.
+
+Wrote Python scripts to extract interface information from JSON.
+
+Building and Reading YAML
+
+Created readable YAML structures with lists and nested dictionaries.
+
+Used PyYAML to parse YAML files in Python.
+
+Converted JSON data into YAML for use in automation tools like Ansible and Arista AVD.
+
+Key Takeaways:
+
+XML is still found in some legacy or southbound systems like NETCONF.
+
+JSON is the most common format for interacting with Arista EOS via eAPI.
+
+YAML is used in tools like Ansible and AVD for human-readable configuration templates.
+
+Tip
+
+You will frequently encounter:
+
+JSON when running EOS CLI commands with | json
+
+YAML when writing playbooks or fabric configuration files
+
+Note
+
+Mastering these formats is critical when building or debugging automation workflows.
+
+Next Steps:
+
+Use show interfaces | json or show version | json to practice extracting more data.
+
+Define device configurations in YAML using Arista AVD.
+
+Create automation scripts that read and act on structured data from your network.
+
+END of LAB
+
+Version: 001.00.01

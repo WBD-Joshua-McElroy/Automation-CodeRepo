@@ -1,0 +1,1483 @@
+Arista Network Test Automation (ANTA)
+Designing, developing, and deploying a network fabric through automation can be extremely powerful, but how do you ensure that the product of your work actually does what you designed it to do? In the software world, we write tests. Well, what tests do we write, and where should these tests be run?
+
+Arista Network Test Automation (ANTA) is a Python framework that automates the testing of your network and natively understands how to interact and leverage the output of any Arista EOS device.
+
+In this lab, you will explore how ANTA works both as a standalone validation framework and as part of the Arista Validated Design (AVD) workflow.
+
+If you want to dive deeper into any topic covered here, see the ANTA documentation.
+
+Lab Objectives
+By the end of this lab, you will be able to:
+
+Understand how to use Arista Network Test Automation (ANTA) to validate L3LS fabric deployment.
+
+Prepare and modify ANTA inventory and test catalog files to match your network environment.
+
+Run built-in and custom ANTA tests to verify device state, software versions, and protocol operation.
+
+Interpret ANTA test results and adjust test parameters to resolve failures or skipped tests.
+
+Use device and test tagging in ANTA to target tests to specific device roles (spine, leaf).
+
+Extend the ANTA test catalog to cover additional validation scenarios for your fabric.
+
+Integrate ANTA with AVD using the anta_runner role
+
+Automatically generate validation catalogs and reports from AVD structured configurations
+
+By the end of the lab, you will understand how ANTA helps validate automated network deployments and how it fits into Day 2 operational workflows for Arista fabrics.
+
+Lab Topology Overview
+In this lab, you will work with a Leaf–Spine topology designed for an EVPN–VXLAN fabric.
+
+The topology will serve as the environment where ANTA validation tests are executed.
+
+Important
+
+This lab builds on the previous Day 2 Operations with AVD lab. Make sure you have completed that lab before proceeding.
+
+
+Topology Components
+
+Spines (Spine1–Spine4):
+
+Belong to BGP AS 65001.
+
+Provide the underlay using MP-BGP IPv4 (vrf: default).
+
+Distribute overlay reachability with MP-BGP EVPN.
+
+Leafs (Leaf1–Leaf2):
+
+Belong to BGP AS 65100.
+
+Form an MLAG pair, providing redundancy for attached endpoints.
+
+Establish an iBGP neighborship with each other inside VRF_A to exchange tenant routes.
+
+Connect to the spines using eBGP for both underlay and overlay.
+
+Leafs (Leaf3–Leaf4):
+
+Belong to BGP AS 65299.
+
+Form an MLAG pair, providing redundancy for attached endpoints.
+
+Establish an iBGP neighborship with each other inside VRF_A to exchange tenant routes.
+
+Connect to the spines using eBGP for both underlay and overlay.
+
+Note
+
+Each pair of leaf switches forms an MLAG pair. That is why you will see iBGP neighborship running between the leafs in VRF_A.
+
+Task 1: Explore ANTA Components
+In this task, you will set up the base files and directories required to run ANTA. You will also explore the ANTA data models that define which devices to test and which tests to run.
+
+Open the Programmability IDE from your lab environment.
+
+If prompted for a password, check the Passwords tab in the lab details.
+
+
+From the IDE, open a new terminal:
+
+Click the hamburger menu in the upper left.
+
+Select Terminal, then choose New Terminal.
+
+
+Navigate into the cloned repository Automation-CodeRepo and locate the Ansible_AVD directory. Inside, you will see the AVD_ANTA_Start folder.
+
+➜  project cd labfiles/Automation-CodeRepo/Ansible_AVD
+➜  Ansible_AVD ls -al
+total 8
+drwxr-xr-x. 7 coder coder 140 Sep 11 08:27 .
+drwxr-xr-x. 9 coder coder 151 Sep 10 10:05 ..
+drwxr-xr-x. 3 coder coder  59 Sep 11 09:11 AVD_ANTA_Start
+drwxr-xr-x. 5 coder coder  94 Sep 10 11:27 AVD_L2LS
+drwxr-xr-x. 5 coder coder  94 Sep 10 10:05 AVD_L2LS_Start
+drwxr-xr-x. 6 coder coder 132 Sep 10 10:05 AVD_L3LS_MultiDC
+drwxr-xr-x. 7 coder coder 131 Sep 11 08:19 AVD_L3LS_Start
+-rw-r--r--. 1 coder coder  43 Sep 10 10:05 README.md
+-rw-r--r--. 1 coder coder  83 Sep 10 10:05 vlans.yml
+The AVD_ANTA_Start directory is a clean baseline and can be copied again if you need to restart.
+
+Create a working copy of the directory and name it AVD_ANTA:
+
+➜  Ansible_AVD cp -Rp AVD_ANTA_Start AVD_ANTA
+
+Explore the new AVD_ANTA directory.
+
+ANTA is easy to get started with because a lot of functionality is built into the framework upon installation. To begin, you only need to provide two YAML files: one describing the devices you want to test and another specifying the tests to run on those devices.
+
+The AVD_ANTA directory already contains these minimum files.
+
+
+inventory.yml
+This file lists the devices you want to test. Its format is similar to an Ansible inventory, so it should feel familiar.
+
+The minimum requirements for the ANTA Inventory include the host IP address and/or name of the device. In this case we are using the hostname since DNS is already configured in the lab environment.
+
+anta_inventory:
+  hosts:
+  - host: spine1
+  - host: spine2
+  - host: spine3
+  - host: spine4
+  - host: leaf1
+  - host: leaf2
+  - host: leaf3
+  - host: leaf4
+The inventory file must start with the anta_inventory key then define hosts by defining each device individually
+
+
+Note
+
+ANTA relies on Arista EOS eAPI (the JSON-RPC API) to communicate with devices. Ensure that eAPI is enabled on each device you want to test. It establishes a connection over HTTPS (or HTTP if configured), using the management IP address of the EOS device.
+
+If DNS is not available, you can also provide the IP address of each device using the ansible_host variable. Here is an example of how to define a host with an IP address:
+
+anta_inventory:
+  hosts:
+  - host: 192.168.0.11
+      name: spine1
+  - host: 192.168.0.12
+      name: spine2
+  - host: 192.168.0.13
+      name: spine3
+  - host: 192.168.0.14
+      name: spine4
+  - host: 192.168.0.21
+      name: leaf1
+  - host: 192.168.0.22
+      name: leaf2
+  - host: 192.168.0.23
+      name: leaf3
+  - host: 192.168.0.24
+      name: leaf4
+tests/
+This directory contains the test catalog file(s) that define which tests to run against the devices in your inventory. The test catalog uses YAML syntax to specify the tests.
+
+This instructs ANTA to run a set of tests against a specific set of inventory using an ANTA Test Catalog.
+
+The ANTA test catalog has several built-in tests that understand Arista EOS. Pick the tests you want, add them to a file using familiar YAML syntax, and run them against your list of devices!
+
+While the framework gives you a lot upfront, these labs will explore the flexibility in altering the tests for your network, including how custom tests can be written. All these tests can be grouped into some high level classifications:
+
+Hardware: physical hardware state is reporting healthy within user-defined thresholds
+
+Software Compliance: software versions meet user criteria
+
+Configuration: specific features or functions are enabled or disabled
+
+Protocol: configuration results in features or functions are behaving as expected
+
+We have a set of target devices, we now need to define the set of tests we intend to run against our inventory. Remember, the ANTA test catalog is like a buffet of options, we choose what tests we need to prove our fabric is working as expected!
+
+The test catalog provided in this lab is tests/all.yml and includes three examples:
+
+VerifyUptime
+
+VerifyEnvironmentCooling
+
+VerifyTerminAttrVersion
+
+anta.tests.system:
+  - VerifyUptime:
+      minimum: 600
+
+anta.tests.hardware:
+  # Verifies the status of power supply fans and all fan trays.
+  - VerifyEnvironmentCooling:
+      states:
+        - ok
+
+anta.tests.software:
+    # Verifies the device is running one of the allowed TerminAttr version.
+    - VerifyTerminAttrVersion:
+        versions:
+        - v1.30.0
+
+Network Ready For Use (NRFU)
+Once both the ANTA inventory and test catalog have been defined, ANTA provides the command “Network Ready For Use” or anta nrfu to execute the defined tests against the inventory. That’s it! This is all it takes to get started with running your first tests against the network.
+
+
+The output of any ANTA test run is straight forward, the test is either a pass, fail, or skipped all together. That’s what we want from any testing so we can address those failures.
+
+Success: The test passed test criteria, this includes user defined thresholds if applicabl
+
+Skipped: The test was skipped, because the platform may not support the feature (for example, vEOS does not contain physical temperature sensors)
+
+Failure: The test failed the test criteria, this includes user defined thresholds if applicable.
+
+Before running NRFU, you will explore the ANTA CLI in the next task.
+
+Task 2: Explore ANTA CLI
+In this task, you will explore the ANTA Command-Line Interface (CLI). The CLI is the primary way to interact with ANTA, run tests, and review results.
+
+ANTA provides a powerful Command-Line Interface (CLI) to perform a wide range of operations. This task will provide a comprehensive overview of ANTA CLI usage and its commands.
+
+To check available options, open your terminal and run the anta --help command:
+
+➜  AVD_ANTA anta --help
+Usage: anta [OPTIONS] COMMAND [ARGS]...
+
+  Arista Network Test Automation (ANTA) CLI.
+
+Options:
+  --help                          Show this message and exit.
+  --version                       Show the version and exit.
+  --log-file FILE                 Send the logs to a file. If logging level is
+                                  DEBUG, only INFO or higher will be sent to
+                                  stdout.  [env var: ANTA_LOG_FILE]
+  -l, --log-level [CRITICAL|ERROR|WARNING|INFO|DEBUG]
+                                  ANTA logging level  [env var:
+                                  ANTA_LOG_LEVEL; default: INFO]
+
+Commands:
+  check  Commands to validate configuration files.
+  debug  Commands to execute EOS commands on remote devices.
+  exec   Commands to execute various scripts on EOS devices.
+  get    Commands to get information from or generate inventories.
+  nrfu   Run ANTA tests on selected inventory devices.
+Note
+
+ANTA is already installed in your lab environment.
+
+If you need to install it in your own environment, you can do so using pip:
+
+pip install anta
+For more information on installation, refer to the ANTA Installation Guide.
+
+Let’s check the version of ANTA installed by running the command anta --version.
+
+➜  AVD_ANTA anta --version
+anta, version v1.8.0
+In the lab environment, you should see version v1.8.0 or later.
+
+Explore the inventory subcommand:
+
+Next, let’s explore the inventory command by running anta get inventory --help.
+
+The get inventory command allows you to display the inventory loaded in ANTA. You can specify the inventory file, format, and tags to filter the devices you want to display.
+
+➜  AVD_ANTA anta get inventory --help
+Usage: anta get inventory [OPTIONS]
+
+  Show inventory loaded in ANTA.
+
+Options:
+  -u, --username TEXT             Username to connect to EOS  [env var:
+                                  ANTA_USERNAME; required]
+  -p, --password TEXT             Password to connect to EOS that must be
+                                  provided. It can be prompted using '--
+                                  prompt' option.  [env var: ANTA_PASSWORD]
+  --enable-password TEXT          Password to access EOS Privileged EXEC mode.
+                                  It can be prompted using '--prompt' option.
+                                  Requires '--enable' option.  [env var:
+                                  ANTA_ENABLE_PASSWORD]
+  --enable                        Some commands may require EOS Privileged
+                                  EXEC mode. This option tries to access this
+                                  mode before sending a command to the device.
+                                  [env var: ANTA_ENABLE]
+  -P, --prompt                    Prompt for passwords if they are not
+                                  provided.  [env var: ANTA_PROMPT]
+  --timeout FLOAT                 Global API timeout. This value will be used
+                                  for all devices.  [env var: ANTA_TIMEOUT;
+                                  default: 30.0]
+  --insecure                      Disable SSH Host Key validation.  [env var:
+                                  ANTA_INSECURE]
+  --disable-cache                 Disable cache globally.  [env var:
+                                  ANTA_DISABLE_CACHE]
+  -i, --inventory FILE            Path to the inventory YAML file.  [env var:
+                                  ANTA_INVENTORY; required]
+  --inventory-format [yaml|json]  Format of the inventory file, either 'yaml'
+                                  or 'json'  [env var: ANTA_INVENTORY_FORMAT]
+  --tags TEXT                     List of tags using comma as separator:
+                                  tag1,tag2,tag3.  [env var: ANTA_TAGS]
+  --connected / --not-connected   Display inventory after connection has been
+                                  created
+  --help                          Show this message and exit.
+Try displaying your inventory using the file created earlier.
+
+Now, let’s display the inventory loaded in ANTA by running the command anta get inventory -i inventory.yml.
+
+➜  AVD_ANTA anta get inventory -i inventory.yml
+Usage: anta get inventory [OPTIONS]
+Try 'anta get inventory --help' for help.
+
+Error: Missing option '--username' / '-u'.
+Notice that the command fails because we did not provide a username to connect to the devices.
+
+This is because ANTA requires environment variables to be set in order to operate and to connect to devices. The required environment variables are:
+
+ANTA_USERNAME: The username to connect to the devices.
+
+ANTA_PASSWORD: The password to connect to the devices.
+
+ANTA_INVENTORY: The path to the inventory file.
+
+ANTA_CATALOG: The path to the test catalog file.
+
+Set the required environment variables by running the following commands in your terminal:
+
+➜  AVD_ANTA export ANTA_USERNAME=arista
+➜  AVD_ANTA export ANTA_PASSWORD=PasswordGoesHere
+➜  AVD_ANTA export ANTA_INVENTORY=inventory.yml
+➜  AVD_ANTA export ANTA_CATALOG=tests/all.yml
+Note
+
+Replace PasswordGoesHere with the actual password provided in the lab details.
+
+Now, let’s try to display the inventory again by running the command anta get inventory -i inventory.yml.
+
+➜  AVD_ANTA anta get inventory -i inventory.yml
+Current inventory content is:
+{
+   'spine1': AsyncEOSDevice(
+      name='spine1',
+      tags={'spine1'},
+      hw_model=None,
+      is_online=False,
+      established=False,
+      disable_cache=False,
+      host='spine1',
+      eapi_port=443,
+      username='arista',
+      enable=False,
+      insecure=False
+   ),
+   'spine2': AsyncEOSDevice(
+      name='spine2',
+      tags={'spine2'},
+      hw_model=None,
+      is_online=False,
+      established=False,
+      disable_cache=False,
+      host='spine2',
+      eapi_port=443,
+      username='arista',
+      enable=False,
+      insecure=False
+   ),
+   'spine3': AsyncEOSDevice(
+      name='spine3',
+      tags={'spine3'},
+      hw_model=None,
+      is_online=False,
+      established=False,
+      disable_cache=False,
+      host='spine3',
+      eapi_port=443,
+      username='arista',
+      enable=False,
+      insecure=False
+   ),
+   'spine4': AsyncEOSDevice(
+      name='spine4',
+      tags={'spine4'},
+      hw_model=None,
+      is_online=False,
+      established=False,
+      disable_cache=False,
+      host='spine4',
+      eapi_port=443,
+      username='arista',
+      enable=False,
+      insecure=False
+   ),
+   'leaf1': AsyncEOSDevice(
+      name='leaf1',
+      tags={'leaf1'},
+      hw_model=None,
+      is_online=False,
+      established=False,
+      disable_cache=False,
+      host='leaf1',
+      eapi_port=443,
+      username='arista',
+      enable=False,
+      insecure=False
+   ),
+   'leaf2': AsyncEOSDevice(
+      name='leaf2',
+      tags={'leaf2'},
+      hw_model=None,
+      is_online=False,
+      established=False,
+      disable_cache=False,
+      host='leaf2',
+      eapi_port=443,
+      username='arista',
+      enable=False,
+      insecure=False
+   ),
+   'leaf3': AsyncEOSDevice(
+      name='leaf3',
+      tags={'leaf3'},
+      hw_model=None,
+      is_online=False,
+      established=False,
+      disable_cache=False,
+      host='leaf3',
+      eapi_port=443,
+      username='arista',
+      enable=False,
+      insecure=False
+   ),
+   'leaf4': AsyncEOSDevice(
+      name='leaf4',
+      tags={'leaf4'},
+      hw_model=None,
+      is_online=False,
+      established=False,
+      disable_cache=False,
+      host='leaf4',
+      eapi_port=443,
+      username='arista',
+      enable=False,
+      insecure=False
+   )
+}
+This will display the inventory loaded in ANTA, including the device names, tags, and connection status.
+
+To include connection-dependent details like hardware model and online status, you can use the --connected option.
+
+By default, anta get inventory only provides information that doesn’t rely on a device connection. If you are interested in obtaining connection-dependent details, like the hardware model, use the –connected option.
+
+➜  AVD_ANTA anta get inventory -i inventory.yml --connected
+Current inventory content is:
+{
+    'spine1': AsyncEOSDevice(
+        name='spine1',
+        tags={'spine1'},
+        hw_model='vEOS-lab',
+        is_online=True,
+        established=True,
+        disable_cache=False,
+        host='spine1',
+        eapi_port=443,
+        username='arista',
+        enable=False,
+        insecure=False
+        ...
+       <output omitted>
+        ...
+)
+Notice that the hardware model is now populated, and the connection status shows that the device is online and the connection has been established.
+
+Next, let’s retrieve the list of available tests by running the command anta get tests --help.
+
+This command helps you discover information about the available tests in ANTA.
+
+➜  AVD_ANTA anta get tests --help
+Usage: anta get tests [OPTIONS]
+
+  Show all builtin ANTA tests with an example output retrieved from each test
+  documentation.
+
+Options:
+  --module TEXT  Filter tests by module name.  [default: anta.tests]
+  --test TEXT    Filter by specific test name. If module is specified,
+                 searches only within that module.
+  --short        Display test names without their inputs.
+  --count        Print only the number of tests found.
+  --help         Show this message and exit.
+Note
+
+By default, anta get tests retrieves all the tests available in ANTA.
+
+Run the command anta get tests to list all available tests.
+
+➜  AVD_ANTA anta get tests
+   anta.tests.aaa:
+  - VerifyAcctConsoleMethods:
+      # Verifies the AAA accounting console method lists for different accounting types (system, exec, commands, dot1x).
+      methods:
+        - local
+        - none
+        - logging
+      types:
+        - system
+        - exec
+        - commands
+        - dot1x
+  - VerifyAcctDefaultMethods:
+      # Verifies the AAA accounting default method lists for different accounting types (system, exec, commands, dot1x).
+      methods:
+        - local
+        - none
+        - logging
+      types:
+        - system
+        - exec
+        - commands
+        - dot1x
+        ...
+   <output omitted>
+        ...
+Note
+
+The output of this command is very long. To make it easier to navigate, you can use anta get tests | less.
+
+Press Enter to scroll line by line, or press Space to scroll page by page through the output.
+
+When you finish reviewing the output, press q to exit.
+
+In our test catalog, we have three test categories defined:
+
+VerifyUptime
+
+VerifyEnvironmentCooling
+
+VerifyTerminAttrVersion
+
+Let’s explore each of these tests using the anta get tests --test <test_name> command.
+
+To explore the VerifyUptime test, run the command anta get tests --test VerifyUptime.
+
+➜  AVD_ANTA anta get tests --test VerifyUptime
+anta.tests.system:
+  - VerifyUptime:
+      # Verifies the device uptime.
+      minimum: 86400
+To explore the VerifyEnvironmentCooling test, run the command anta get tests --test VerifyEnvironmentCooling.
+
+➜  AVD_ANTA anta get tests --test VerifyEnvironmentCooling
+anta.tests.hardware:
+  - VerifyEnvironmentCooling:
+      # Verifies the status of power supply fans and all fan trays.
+      states:
+        - ok
+To explore the VerifyTerminAttrVersion test, run the command anta get tests --test VerifyTerminAttrVersion.
+
+➜  AVD_ANTA anta get tests --test VerifyTerminAttrVersion
+anta.tests.software:
+  - VerifyTerminAttrVersion:
+      # Verifies the TerminAttr version of the device.
+      versions:
+        - v1.13.6
+        - v1.8.0
+This is how the test catalog was defined in the tests/all.yml file.
+
+For more information all the available tests provided by the ANTA package, refer to the ANTA Tests Documentation.
+
+Next, let’s leverage the ANTA check command which allow to execute some checks on the ANTA input files.
+
+Run the command anta check --help.
+
+➜  AVD_ANTA anta check --help
+Usage: anta check [OPTIONS] COMMAND [ARGS]...
+
+  Commands to validate configuration files.
+
+Options:
+  --help  Show this message and exit.
+
+Commands:
+  catalog  Check that the catalog is valid.
+Only checking the catalog is currently supported.
+
+Let’s check that the test catalog is valid by running the command anta check catalog.
+
+➜  AVD_ANTA anta check catalog
+Catalog is valid: tests/all.yml
+[
+    AntaTestDefinition(
+        test=<class 'anta.tests.system.VerifyUptime'>,
+        inputs=Input(result_overwrite=None, filters=None, minimum=600)
+    ),
+    AntaTestDefinition(
+        test=<class 'anta.tests.hardware.VerifyEnvironmentCooling'>,
+        inputs=Input(result_overwrite=None, filters=None, states=['ok'])
+    ),
+    AntaTestDefinition(
+        test=<class 'anta.tests.software.VerifyTerminAttrVersion'>,
+        inputs=Input(
+            result_overwrite=None,
+            filters=None,
+            versions=['v1.30.0']
+        )
+    )
+]
+This confirms that the test catalog is valid and ready to be used.
+
+Finally, let’s explore the anta nrfu command which runs the tests defined in the test catalog against the devices in the inventory. Run the command anta nrfu --help.
+
+➜  AVD_ANTA anta nrfu --help
+Usage: anta nrfu [OPTIONS] COMMAND [ARGS]...
+
+  Run ANTA tests on selected inventory devices.
+
+Options:
+  -u, --username TEXT             Username to connect to EOS  [env var:
+                                  ANTA_USERNAME; required]
+  -p, --password TEXT             Password to connect to EOS that must be
+                                  provided. It can be prompted using '--
+                                  prompt' option.  [env var: ANTA_PASSWORD]
+  --enable-password TEXT          Password to access EOS Privileged EXEC mode.
+                                  It can be prompted using '--prompt' option.
+                                  Requires '--enable' option.  [env var:
+                                  ANTA_ENABLE_PASSWORD]
+  --enable                        Some commands may require EOS Privileged
+                                  EXEC mode. This option tries to access this
+                                  mode before sending a command to the device.
+                                  [env var: ANTA_ENABLE]
+  -P, --prompt                    Prompt for passwords if they are not
+                                  provided.  [env var: ANTA_PROMPT]
+  --timeout FLOAT                 Global API timeout. This value will be used
+                                  for all devices.  [env var: ANTA_TIMEOUT;
+                                  default: 30.0]
+  --insecure                      Disable SSH Host Key validation.  [env var:
+                                  ANTA_INSECURE]
+  --disable-cache                 Disable cache globally.  [env var:
+                                  ANTA_DISABLE_CACHE]
+  -i, --inventory FILE            Path to the inventory YAML file.  [env var:
+                                  ANTA_INVENTORY; required]
+  --inventory-format [yaml|json]  Format of the inventory file, either 'yaml'
+                                  or 'json'  [env var: ANTA_INVENTORY_FORMAT]
+  --tags TEXT                     List of tags using comma as separator:
+                                  tag1,tag2,tag3.  [env var: ANTA_TAGS]
+  -c, --catalog FILE              Path to the test catalog file  [env var:
+                                  ANTA_CATALOG; required]
+  --catalog-format [yaml|json]    Format of the catalog file, either 'yaml' or
+                                  'json'  [env var: ANTA_CATALOG_FORMAT]
+  -d, --device TEXT               Run tests on a specific device. Can be
+                                  provided multiple times.
+  -t, --test TEXT                 Run a specific test. Can be provided
+                                  multiple times.
+  --ignore-status                 Exit code will always be 0.  [env var:
+                                  ANTA_NRFU_IGNORE_STATUS]
+  --ignore-error                  Exit code will be 0 if all tests succeeded
+                                  or 1 if any test failed.  [env var:
+                                  ANTA_NRFU_IGNORE_ERROR]
+  --hide [success|failure|error|skipped]
+                                  Hide results by type: success / failure /
+                                  error / skipped'.
+  --dry-run                       Run anta nrfu command but stop before
+                                  starting to execute the tests. Considers all
+                                  devices as connected.  [env var:
+                                  ANTA_NRFU_DRY_RUN]
+  --help                          Show this message and exit.
+
+Commands:
+  csv         ANTA command to check network state with CSV report.
+  json        ANTA command to check network state with JSON results.
+  md-report   ANTA command to check network state with Markdown report.
+  table       ANTA command to check network state with table results.
+  text        ANTA command to check network state with text results.
+  tpl-report  ANTA command to check network state with templated report.
+ANTA provides a set of commands for performing NRFU tests on devices. These commands are under the anta nrfu namespace and offer multiple output format options:
+
+CSV report: The csv command in NRFU testing is useful for generating a CSV file with all tests result. This file can be easily analyzed and filtered by operator for reporting purposes.
+
+JSON report: The JSON rendering command in NRFU testing will generate an output of all test results in JSON format.
+
+Markdown report: The md-report command in NRFU testing generates a comprehensive Markdown report containing various sections, including detailed statistics for devices and test categories.
+
+Table report: The table command under the anta nrfu namespace offers a clear and organized table view of the test results, suitable for filtering. It also has its own set of options for better control over the output.
+
+Text report: The text subcommand provides a straightforward text report for each test executed on all devices in your inventory.
+
+Custom template report: ANTA offers a CLI option for creating custom reports. This leverages the Jinja2 template system, allowing you to tailor reports to your specific needs.
+
+Now you are familiar with the ANTA CLI and its commands. In the next task, you will run the NRFU tests against your inventory using the test catalog provided.
+
+Task 3: Running NRFU Tests
+In this task, you will run your first Network Ready For Use (NRFU) tests against the lab topology.
+
+The NRFU command uses your inventory and test catalog to validate device health and configuration.
+
+First, confirm that the environment variables are set
+
+To run our first ANTA test, target your inventory.yml file with the tests/all.yml test catalog. You must also pass the environment variables you set earlier to the command.
+
+Let’s make sure first that the environment variables are set:
+
+➜  AVD_ANTA echo $ANTA_USERNAME
+arista
+➜  AVD_ANTA echo $ANTA_PASSWORD
+PasswordGoesHere
+➜  AVD_ANTA echo $ANTA_INVENTORY
+inventory.yml
+➜  AVD_ANTA echo $ANTA_CATALOG
+tests/all.yml
+Make sure the output matches the values you set earlier.
+
+Run the NRFU tests using the provided catalog:
+
+Now, let’s run the NRFU tests by executing the command anta nrfu -c tests/all.yml table.
+
+This produces a table showing test outcomes across all devices.
+
+anta nrfu -c tests/all.yml table
+
+You should see similar results, there are two things happening here:
+
+ANTA ran each of the tests against your list of inventory
+
+ANTA generated a report (in table format) of the success, pass, or skipped tests
+
+Might be wondering, this doesn’t look like everything is ok with the lab and you would be right. Let’s look at what those results are telling us.
+
+Success: VerifyUptime - All your instances of vEOS should be running for more than 10 minutes (600 seconds) at this point, great success!
+
+Skipped: VerifyEnvironmentCooling - ANTA skipped tests validating the health of device fans, we are not running physical hardware, so this is expected!
+
+Failure: VerifyTerminAttrVersion - It looks like our test failed to validate the TerminAttr version, the lab is running a new version of TerminAttr since this test was last updated. Let’s address this below.
+
+We got our first set of test results, let’s adjust our testing to fit our lab instance.
+
+So let’s address our failures and skipped tests. You should have seen a message similar to this in our test results
+
+TerminAttr version mismatch - Actual: v1.32.99_devel not in Expected: v1.30.0
+Edit the test catalog tests/all.yml to include the detected TerminAttr version
+
+Let’s edit the tests/all.yml file to adjust the VerifyTerminAttrVersion test to match the version of TerminAttr running in our lab environment.
+
+Add that TerminAttr version detected to our test catalog under tests/all.yml
+
+anta.tests.software:
+    # Verifies the device is running one of the allowed TerminAttr version.
+    - VerifyTerminAttrVersion:
+        versions:
+        - v1.30.0
+        - v1.32.99_devel
+
+You’ve now instructed ANTA that TerminAttr v1.32.99_devel is an acceptable version, we should now pass this test.
+
+Now, let’s run the NRFU tests again by executing the command anta nrfu -c tests/all.yml table.
+
+anta nrfu -c tests/all.yml table
+
+This time, the TerminAttr version test should pass and we’ve fixed the failed tasks.
+
+Next, let’s address the skipped tests.
+
+ANTA has the intelligence to understand any hardware tests should be skipped when run against virtual instances of EOS. Makes a lot of sense!
+
+While there really isn’t an issue here, for now we’re going to simply skip the tests to make this report easier to read using the command anta nrfu -c tests/all.yml --hide skipped table
+
+anta nrfu -c tests/all.yml --hide skipped table
+You should have some results that look similar to this now!
+
+
+With this, you have executed and refined your first ANTA NRFU test run. In the next task, you will extend the test catalog with additional validations.
+
+Task 4: Adding ANTA Tests
+So far, you have run the default tests provided in the catalog. In this task, you will extend the catalog with additional validations that are useful for your fabric.
+
+You’ve run your first ANTA NRFU test; we’ve only scratched the surface of ANTA. Let’s take a minute to explore what ANTA is capable of when testing different scenarios.
+
+When operating a real-world network, we will curate our tests to an ever-changing environment. Let’s build on our current test catalog and provide additional validation.
+
+We are testing against a Layer 3 Spine/Leaf using EVPN VXLAN, lets do a basic check and ensure all our devices are configured for multiprotocol BGP.
+
+Let’s navigate to the ANTA documentation and find the test in the documentation.
+
+Expand Tests Documentation from the left menu.
+
+
+Then Expand the Routing section, and select Generic
+
+
+Then find the VerifyRoutingProtocolModel test.
+
+
+We should find there is an ANTA test built for us to verify exactly this using the VerifyRoutingProtocolModel under this testing class
+
+Let’s add this test to our test catalog under tests/all.yml
+
+From your Progrmmability IDE, open the tests/all.yml file.
+
+Add the following lines to the end of the file:
+
+anta.tests.routing:
+    generic:
+        - VerifyRoutingProtocolModel:
+            model: multi-agent
+
+Save the file and re-run the tests by executing the command anta nrfu -c tests/all.yml --hide skipped table.
+
+anta nrfu -c tests/all.yml --hide skipped table
+
+You should find that all devices are configured with multi-agent BGP.
+
+Great! Just like that, we verified all 8 devices are configured for MP-BGP
+
+Let’s take this further and ensure BGP is peering across the address families and VRFs. If we think about it, each leaf should have the following BGP peers:
+
+Default VRF: 5 Peers — 4 peers to each of the spines and iBGP peer across the MLAG link
+
+VRF_A: 1 Peer — the iBGP peer across the MLAG link
+
+EVPN Address Family: 4 peers — the 4 spines are EVPN route servers
+
+So, let’s add a test to validate this.
+
+Let’s navigate back to the ANTA documentation and find the test in the documentation.
+
+There is a set of Routing BGP tests available in the ANTA Routing BGP documentation.
+
+Let’s find the VerifyBGPPeerCount and verify this test’s configuration.
+
+
+Let’s represent our criteria in the format of the test structure within our catalog under anta.tests.routing, our routing tests should look like this now.
+
+Let’s add this test to our test catalog under tests/all.yml
+
+From your Progrmmability IDE, open the tests/all.yml file.
+
+Add the following lines to the end of the file:
+
+anta.tests.routing:
+generic:
+   - VerifyRoutingProtocolModel:
+      model: multi-agent
+
+bgp:
+   - VerifyBGPPeerCount:
+      address_families:
+      - afi: "evpn"
+         num_peers: 4
+      - afi: "ipv4"
+         safi: "unicast"
+         vrf: "VRF_A"
+         num_peers: 1
+      - afi: "ipv4"
+         safi: "unicast"
+         vrf: "default"
+         num_peers: 5
+Note
+
+This test is a part of the same test category anta.tests.routing we just used for our multi-agent test. Be sure to add the sub category under the same key!
+
+
+Save the file and re-run the tests by executing the command anta nrfu -c tests/all.yml --hide skipped table.
+
+anta nrfu -c tests/all.yml --hide skipped table
+
+If you see failures, run the same command but group results by device for easier troubleshooting using the –group-by flag to make this easier to visualize what failed.
+
+run the command anta nrfu -c tests/all.yml table --group-by device.
+
+➜  AVD_ANTA anta nrfu -c tests/all.yml table --group-by device
+
+Much better, looks like the spine devices are failing the BGP count tests, can you think of why?
+
+Note
+
+If you look back at the topology, you’ll notice that the spines have 4 BGP EVPN peers, and 4 BGP IPv4 peers in the default VRF, and also VRF-A is not configured. This is because the spines are only acting as route servers for EVPN and do not participate in IPv4 unicast routing.
+
+In the next task, you will fix these mismatches by applying tags to differentiate test expectations for spines and leafs.
+
+Task 5: Tagging Tests
+In the previous task, some tests failed because spines and leafs have different BGP peer relationships.
+
+In this task, you will use tags to apply the correct tests to the right device roles.
+
+Let’s validate what’s on the spines and troubleshoot why our tests failed.
+
+From your Progrmmability IDE, open a new terminal and SSH into spine1 with the command ssh arista@spine1.
+
+➜  AVD_ANTA ssh arista@spine1
+spine1#
+Verify the BGP peers in the default VRF:
+
+Let’s check the default BGP peers we defined as part of our VerifyBGPPeerCount test by running the command show ip bgp summary.
+
+spine1#show ip bgp summary
+
+BGP summary information for VRF default
+Router identifier 192.168.101.11, local AS number 65001
+Neighbor Status Codes: m - Under maintenance
+Description              Neighbor       V AS           MsgRcvd   MsgSent  InQ OutQ  Up/Down State   PfxRcd PfxAcc
+leaf1_Ethernet3          192.168.103.1  4 65100            125       123    0    0 01:37:36 Estab   3      3
+leaf2_Ethernet3          192.168.103.9  4 65100            124       126    0    0 01:37:35 Estab   3      3
+leaf3_Ethernet3          192.168.103.17 4 65299            123       123    0    0 01:37:36 Estab   3      3
+leaf4_Ethernet3          192.168.103.25 4 65299            125       126    0    0 01:37:35 Estab   3      3
+Take a note of the peers, there are only 4 peers in the default VRF.
+
+If you think about it, the count of BGP peers we specified as part of our test is correct. Reminder this is the test we supplied for the default vrf.
+
+anta.tests.routing:
+    bgp:
+        - VerifyBGPPeerCount:
+           - afi: "ipv4"
+             safi: "unicast"
+             vrf: "default"
+             num_peers: 5
+Verify EVPN and VRF_A peers:
+
+Let’s check our other two tests, verify the number of BGP peers for our vrf VRF_A and address-family evpn:
+
+spine1#show bgp evpn summary
+BGP summary information for VRF default
+Router identifier 192.168.101.11, local AS number 65001
+Neighbor Status Codes: m - Under maintenance
+  Description              Neighbor      V AS           MsgRcvd   MsgSent  InQ OutQ  Up/Down State   PfxRcd PfxAcc
+  leaf1_Loopback0          192.168.101.1 4 65100            254       254    0    0 03:28:38 Estab   3      3
+  leaf2_Loopback0          192.168.101.2 4 65100            254       256    0    0 03:28:38 Estab   2      2
+  leaf3_Loopback0          192.168.101.3 4 65299            253       252    0    0 03:28:40 Estab   2      2
+  leaf4_Loopback0          192.168.101.4 4 65299            255       254    0    0 03:28:39 Estab   2      2
+spine1#show bgp summary vrf VRF_A
+VRF VRF_A does not exist
+So you should notice a few things:
+
+address-family evpn: has 4 peers, which is different from the 5 we defined in our test
+
+VRF_A: is not configured on the spines, so there are no peers
+
+Now we know why our tests failed, the spines do not have the same BGP peer configuration as the leafs. The number of peers we defined in our test catalog is not correct for the spines because the spines do not have any peers in VRF_A and have 4 EVPN peers instead of 5.
+
+here is a reference of what was defined in our test catalog for these two tests:
+
+anta.tests.routing:
+    bgp:
+        - VerifyBGPPeerCount:
+            - afi: "evpn"
+              num_peers: 5
+            - afi: "ipv4"
+              safi: "unicast"
+              vrf: "VRF_A"
+              num_peers: 1
+Great, now We’ve discovered an issue on the spines, address the failure of peer counts! To fix that we are going to use ANTA device and test tags to curate some tests to our device roles.
+
+Let’s add tags to our inventory file to identify the device roles.
+
+From your Progrmmability IDE, open the inventory.yml file found under AVD_ANTA directory.
+
+Add a tag for each device role: spine, leaf to the inventory file as shown below:
+
+anta_inventory:
+hosts:
+- host: spine1
+   tags: ['spine']
+- host: spine2
+   tags: ['spine']
+- host: spine3
+   tags: ['spine']
+- host: spine4
+   tags: ['spine']
+- host: leaf1
+   tags: ['leaf']
+- host: leaf2
+   tags: ['leaf']
+- host: leaf3
+   tags: ['leaf']
+- host: leaf4
+   tags: ['leaf']
+
+Let’s now create some additional tests in our test catalog and tag them for each device type
+
+Open your test catalog in tests/all.yml and add tag our existing tests for leaf
+
+anta.tests.routing:
+   generic:
+      - VerifyRoutingProtocolModel:
+            model: multi-agent
+
+   bgp:
+      - VerifyBGPPeerCount:
+         address_families:
+         - afi: "evpn"
+            num_peers: 4
+         - afi: "ipv4"
+            safi: "unicast"
+            vrf: "VRF_A"
+            num_peers: 1
+         - afi: "ipv4"
+            safi: "unicast"
+            vrf: "default"
+            num_peers: 5
+         filters:
+            tags: ['leaf']
+
+Now, let’s rerun the tests and see how that has changed our results by executing the command anta nrfu -c tests/all.yml --hide skipped table.
+
+anta nrfu -c tests/all.yml --hide skipped table
+
+We should see there are no more failed tests?! That’s right, we are no longer running these tests against the spine devices, we have a gap now, let’s fix that.
+
+Let’s add a new test to validate the BGP peer counts for the spine devices.
+
+add another test under bgp: that matches the expected spine peers like we saw in a previous validation steps.
+
+- VerifyBGPPeerCount:
+    address_families:
+    - afi: "evpn"
+      num_peers: 4
+    - afi: "ipv4"
+      safi: "unicast"
+      vrf: "default"
+      num_peers: 4
+    filters:
+      tags: ['spine']
+
+Note
+
+If formatting is a bit of a problem, copy the following into your tests/all.yml file. Here is the complete test catalog with the tags applied.
+
+anta.tests.system:
+- VerifyUptime:
+      minimum: 600
+
+anta.tests.hardware:
+# Verifies the status of power supply fans and all fan trays.
+- VerifyEnvironmentCooling:
+      states:
+      - ok
+
+anta.tests.software:
+
+   # Verifies the device is running one of the allowed TerminAttr version.
+   - VerifyTerminAttrVersion:
+      versions:
+      - v1.30.0
+      - v1.32.99_devel
+
+anta.tests.routing:
+   generic:
+      - VerifyRoutingProtocolModel:
+            model: multi-agent
+
+   bgp:
+      - VerifyBGPPeerCount:
+         address_families:
+         - afi: "evpn"
+            num_peers: 4
+         - afi: "ipv4"
+            safi: "unicast"
+            vrf: "VRF_A"
+            num_peers: 1
+         - afi: "ipv4"
+            safi: "unicast"
+            vrf: "default"
+            num_peers: 5
+         filters:
+            tags: ['leaf']
+
+      - VerifyBGPPeerCount:
+         address_families:
+         - afi: "evpn"
+            num_peers: 4
+         - afi: "ipv4"
+            safi: "unicast"
+            vrf: "default"
+            num_peers: 4
+         filters:
+            tags: ['spine']
+Re-run the tests and see how that has changed our results by executing the command anta nrfu -c tests/all.yml --hide skipped table.
+
+➜  AVD_ANTA anta nrfu -c tests/all.yml --hide skipped table
+
+You can also use the group-by flag to see the results by device.
+
+➜  AVD_ANTA anta nrfu -c tests/all.yml table --group-by device
+
+Now both spines and leafs are validated correctly, and all tests pass.
+
+ANTA Custom Tests
+You might think yourself at this point, that’s cool, the testing ideas start flowing and you wonder if a specific test might exist in ANTA. Answer is probably yes, to start, but you might start finding yourself in a situation where ANTA doesn’t provide a built in test that validates exactly what you want. Well, ANTA is a framework, and while there are built in tests, it was built on top of a framework you can customize.
+
+While this lab won’t go deep into custom development, the official documentation provides clear guidance: Creating Custom Tests.
+
+Let’s look at an example.
+
+Earlier, you ran the VerifyEnvironmentCooling test, which checks the state of device fans and power supplies.
+
+Here is the actual source code for that test:
+
+class VerifyEnvironmentCooling(AntaTest):
+    """Verifies the status of power supply fans and all fan trays."""
+
+    name = "VerifyEnvironmentCooling"   # This should look familiar, this is the name of the test we called out in our test catalog
+    description = "Verifies the status of power supply fans and all fan trays."
+    categories: ClassVar[list[str]] = ["hardware"]  #This test will fall under the hardware category, just like we saw in our test catalog: anta.tests.hardware:
+    commands: ClassVar[list[AntaCommand | AntaTemplate]] = [AntaCommand(command="show system environment cooling", revision=1)]
+
+    class Input(AntaTest.Input):
+        states: list[str] #Remember, we provided states we wanted to validate, in this case ok was the only state given
+
+    @skip_on_platforms(["cEOSLab", "vEOS-lab", "cEOSCloudLab"]) #Remember our skipped tests, this is how ANTA is instructed to skip this test on specific platforms
+    @AntaTest.anta_test
+    def test(self) -> None:
+        command_output = self.instance_commands[0].json_output #The output from the command in #4 is stored here as JSON data, we use that to evaluate the response below (like power supply state)
+        self.result.is_success()
+        # First go through power supplies fans
+        for power_supply in command_output.get("powerSupplySlots", []):
+            for fan in power_supply.get("fans", []):
+                if (state := fan["status"]) not in self.inputs.states: #If any of the power supply states don't match ok, then we fail!
+                    self.result.is_failure(f"Fan {fan['label']} on PowerSupply {power_supply['label']} is: '{state}'") #
+        # Then go through fan trays
+        for fan_tray in command_output.get("fanTraySlots", []):
+            for fan in fan_tray.get("fans", []):
+                if (state := fan["status"]) not in self.inputs.states:
+                    self.result.is_failure(f"Fan {fan['label']} on Fan Tray {fan_tray['label']} is: '{state}'")
+Key things to notice:
+
+The name of the test matches what you call in the test catalog.
+
+It belongs to the hardware category, just as seen in anta.tests.hardware.
+
+It uses the EOS command show system environment cooling and parses the JSON output.
+
+Inputs such as the expected fan states come directly from the catalog.
+
+The test skips platforms like cEOS or vEOS, which explains why this test was marked as skipped in your earlier results.
+
+This structure gives you the flexibility to build new tests that validate exactly what matters in your environment.
+
+Results are reported in various formats, including JSON, CSV, and Markdown.
+
+Task 6: Run ANTA with AVD
+In this task, you will use the anta_runner role from AVD to automatically generate ANTA test catalogs and validate the operational state of your EOS fabric devices.
+
+The anta_runner role integrates ANTA directly into the AVD workflow.
+
+Instead of manually creating inventory and test catalog files, AVD automatically generates validation tests from the structured configuration data produced by eos_designs.
+
+This allows you to:
+
+Automatically generate ANTA tests from your AVD fabric design
+
+Execute validations against all EOS devices in the Ansible inventory
+
+Produce validation reports in multiple formats
+
+Combine AVD-generated tests with your own custom ANTA tests
+
+Note
+
+The anta_runner role validates operational state using eAPI over HTTP/HTTPS. Make sure eAPI connectivity is already working from the Ansible control node to all EOS devices.
+
+Navigate to the AVD_L3LS playbooks directory and open the test_fabric.yml playbook.
+
+➜  project cd labfiles/Automation-CodeRepo/Ansible_AVD/AVD_L3LS/playbooks
+Open the test_fabric.yml file.
+
+- name: Run Fabric states validation
+  hosts: FABRIC
+  tasks:
+    - name: Run ANTA on EOS devices
+      import_role:
+        name: arista.avd.anta_runner
+
+This playbook imports the arista.avd.anta_runner role.
+
+By default, the role performs the following operations:
+
+Reads the AVD structured configurations generated by eos_designs
+
+Builds ANTA test catalogs automatically for each device
+
+Executes the ANTA tests against all devices in the targeted Ansible inventory group
+
+Generates validation reports
+
+Since the playbook targets the FABRIC inventory group, all fabric devices will participate in the validation workflow.
+
+Review the ANTA workflow used by the anta_runner role.
+
+
+The workflow operates as follows:
+
+AVD structured configurations are used as input
+
+ANTA catalogs are generated automatically
+
+Tests are executed against EOS devices
+
+Reports are generated in multiple formats
+
+Important
+
+Only structured configuration data generated by eos_designs is used to build the ANTA catalogs.
+
+Raw CLI configuration added through raw_eos_cli is not parsed by ANTA catalog generation.
+
+Review the inventory connection settings.
+
+Open the inventory.yml file inside the AVD_L3LS directory and verify that the ansible_password matches your lab credentials.
+
+FABRIC:
+   vars:
+      ansible_user: arista
+      ansible_password: PASSWORD-GOES-HERE      #Update this with your lab password
+      ansible_connection: httpapi
+      ansible_httpapi_use_ssl: True
+      ansible_httpapi_validate_certs: False
+      ansible_network_os: eos
+      ansible_httpapi_port: 443
+      ansible_become: yes
+      ansible_become_method: enable
+Note
+
+The anta_runner role supports both standard Ansible connection variables and anta_ prefixed variables.
+
+If both are defined, the anta_ variables take precedence.
+
+Run the ANTA validation playbook.
+
+Open a new terminal and navigate to the AVD_L3LS directory.
+
+➜  project cd labfiles/Automation-CodeRepo/Ansible_AVD/AVD_L3LS
+Run the playbook using the following command:
+
+➜  AVD_L3LS ansible-playbook playbooks/test_fabric.yml
+Example output:
+
+➜  AVD_L3LS ansible-playbook playbooks/test_fabric.yml
+
+PLAY [Run Fabric states validation] *************************************************************************************************************************************************************************************
+
+TASK [arista.avd.anta_runner : Verify Requirements] *********************************************************************************************************************************************************************
+AVD version 6.1.0
+ok: [spine1 -> localhost]
+
+TASK [arista.avd.anta_runner : Create required output directories if not present] ***************************************************************************************************************************************
+ok: [spine1 -> localhost] => (item=/home/coder/project/labfiles/Automation-CodeRepo/Ansible_AVD/AVD_L3LS/anta)
+ok: [spine1 -> localhost] => (item=/home/coder/project/labfiles/Automation-CodeRepo/Ansible_AVD/AVD_L3LS/anta/avd_catalogs)
+ok: [spine1 -> localhost] => (item=/home/coder/project/labfiles/Automation-CodeRepo/Ansible_AVD/AVD_L3LS/anta/user_catalogs)
+ok: [spine1 -> localhost] => (item=/home/coder/project/labfiles/Automation-CodeRepo/Ansible_AVD/AVD_L3LS/anta/reports)
+
+TASK [arista.avd.anta_runner : Run ANTA] ********************************************************************************************************************************************************************************
+fatal: [spine1 -> localhost]: FAILED! => {"anta_tests_summary": {"devices_with_test_errors": [], "devices_with_test_failures": ["leaf1", "leaf3", "leaf4", "spine1", "spine2", "spine3"], "tests_error": 0, "tests_failed": 6, "tests_passed": 178, "tests_skipped": 0, "tests_unset": 0, "total_tests": 184}, "changed": false, "msg": "Task failed due to ANTA test failures/errors."}
+
+PLAY RECAP **************************************************************************************************************************************************************************************************************
+spine1                     : ok=2    changed=0    unreachable=0    failed=1    skipped=0    rescued=0    ignored=0
+
+➜  AVD_L3LS
+Note
+
+The playbook reports a failure if:
+
+No tests were executed
+
+ANTA execution errors occur
+
+Any ANTA test reports a failure or error status
+
+Review the generated ANTA directories.
+
+Once the playbook finishes, a new anta directory is created under AVD_L3LS.
+
+
+The directory contains the following subfolders:
+
+anta
+├── avd_catalogs
+├── user_catalogs
+└── reports
+These folders contain:
+
+avd_catalogs — Automatically generated ANTA catalogs per device
+
+user_catalogs — Optional user-defined custom tests
+
+reports — Generated ANTA validation reports
+
+Review the automatically generated AVD catalogs.
+
+Open the avd_catalogs folder.
+
+You should see one JSON catalog generated for each device.
+
+avd_catalogs
+├── leaf1.json
+├── leaf2.json
+├── leaf3.json
+├── leaf4.json
+├── spine1.json
+├── spine2.json
+├── spine3.json
+└── spine4.json
+Open one of the generated catalogs such as leaf1.json.
+
+{
+"anta.tests.configuration": [
+   {
+      "VerifyRunningConfigDiffs": {
+      "result_overwrite": {
+         "custom_field": "Generated by AVD"
+      },
+      "filters": {
+         "tags": [
+            "leaf1"
+         ]
+      }
+      }
+   },
+   {
+      "VerifyZeroTouch": {
+      "result_overwrite": {
+         "custom_field": "Generated by AVD"
+      },
+      "filters": {
+         "tags": [
+            "leaf1"
+         ]
+      }
+      }
+   }
+],
+"anta.tests.connectivity": [
+   {
+      "VerifyLLDPNeighbors": {
+      "result_overwrite": {
+         "custom_field": "Generated by AVD"
+      },
+      "filters": {
+         "tags": [
+            "leaf1"
+         ]
+      },
+      "neighbors": [
+         {
+            "port": "Ethernet1",
+            "neighbor_device": "leaf2",
+            "neighbor_port": "Ethernet1"
+         },
+         {
+            "port": "Ethernet2",
+            "neighbor_device": "leaf2",
+            "neighbor_port": "Ethernet2"
+         },
+         {
+            "port": "Ethernet3",
+            "neighbor_device": "spine1",
+            "neighbor_port": "Ethernet3"
+         },
+         {
+            "port": "Ethernet4",
+            "neighbor_device": "spine2",
+            "neighbor_port": "Ethernet3"
+         },
+         {
+            "port": "Ethernet5",
+            "neighbor_device": "spine3",
+            "neighbor_port": "Ethernet3"
+         },
+         {
+            "port": "Ethernet6",
+            "neighbor_device": "spine4",
+            "neighbor_port": "Ethernet3"
+         }
+      ],
+      "require_fqdn": false
+      }
+   },
+   ...
+   <output omitted>
+   ...
+Notice that AVD automatically generated tests based on the fabric design.
+
+For example:
+
+LLDP neighbor validation
+
+Configuration consistency checks
+
+BGP validation
+
+VXLAN validation
+
+MLAG validation
+
+The generated tests are derived directly from the structured configuration data.
+
+Review the generated ANTA reports.
+
+Expand the reports directory.
+
+You should see multiple report formats automatically generated by ANTA.
+
+reports
+├── anta_report.csv
+├── anta_report.json
+└── anta_report.md
+Each format serves a different operational use case:
+
+CSV is useful for spreadsheets and reporting workflows
+
+JSON is useful for automation systems and integrations
+
+Markdown provides a human-readable operational report
+
+Open the Markdown report.
+
+Right-click the anta_report.md file and select Open Preview.
+
+
+This opens the rendered Markdown report directly inside the IDE.
+
+The report includes:
+
+Overall test summaries
+
+Success, failure, skipped, and error statistics
+
+Results grouped by device
+
+Results grouped by category
+
+Detailed per-test validation output
+
+
+Notice that failed tests clearly identify:
+
+The affected device
+
+The failed validation
+
+The exact failure reason
+
+For example, the VerifyLoggingErrors test may fail if EOS detects syslog messages with ERROR severity.
+
+At the same time, other categories such as:
+
+BGP
+
+Interfaces
+
+MLAG
+
+VXLAN
+
+Connectivity
+
+System
+
+may still pass successfully across the fabric.
+
+This makes ANTA extremely useful operationally because you can quickly identify unhealthy services while confirming that the rest of the fabric remains operational.
+
+Lab Summary
+In this lab, you successfully explored and applied Arista Network Test Automation (ANTA) to validate a fabric deployment. You learned how ANTA inventories, test catalogs, and the NRFU command work together to provide reliable validation.
+
+Key Points:
+
+Used ANTA to validate device state, software, and control-plane operation.
+
+Prepared inventory and catalog files to define which devices and tests to run.
+
+Ran default NRFU tests and learned how to interpret success, failure, and skipped results.
+
+Adjusted test inputs (e.g., TerminAttr versions) to match the lab environment.
+
+Added new validations such as VerifyRoutingProtocolModel and VerifyBGPPeerCount.
+
+Applied tags to differentiate tests for spines and leafs, ensuring accurate results per role.
+
+Reviewed how ANTA can be extended with custom tests for advanced scenarios.
+
+Automatically generated ANTA catalogs from AVD structured configurations.
+
+Generated validation reports in CSV, JSON, and Markdown formats.
+
+Reviewed detailed operational reports to identify device failures and validation status across the fabric.
+
+By completing this lab, you gained practical experience building and operating an automated validation framework using ANTA and AVD for Arista EOS fabrics.
+
+END OF LAB

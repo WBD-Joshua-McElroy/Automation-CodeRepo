@@ -1,0 +1,393 @@
+Managing and Contributing to GitHub Repositories
+This guide provides step-by-step instructions for managing and contributing to GitHub repositories. Whether you are starting your own project or contributing to an existing one, you will learn essential Git workflows, including repository creation, SSH key setup, committing changes, forking, branching, and submitting pull requests. These skills are fundamental for effective collaboration and version control in software development.
+
+Lab Objective
+In this lab, you will learn how to:
+
+Set up your own GitHub repository and push your local work to it.
+
+Fork an existing GitHub repository, make changes, and contribute via a pull request.
+
+These two workflows represent the most common patterns in Git: maintaining your own project and contributing to someone else’s.
+
+Why Use a GitHub Repository?
+You are free to take your work, scripts, playbooks, configlets, etc., with you when the training is complete. However, when the lab environment expires, any work residing there will be lost. There is also a small chance that the lab environment could be corrupted or accidentally deleted. Having your own repository is helpful.
+
+GitHub and GitLab are two popular code hosting services for Git repositories. Both offer free tier accounts (as of writing) and allow you to sync your work in this lab environment to them.
+
+You can use GitHub, GitLab, or another service. The following guide uses GitHub, but you may use another service if you prefer (especially if you already have an account elsewhere).
+
+Task 1: Create a GitHub Repository
+In this task you will create a new GitHub repository to store your lab files and push your local work to it. This will ensure your work is safely backed up and accessible outside the lab environment.
+
+Log into your existing GitHub account or sign up for a new one at https://github.com/
+
+
+Create a New repository.
+
+
+Give the repository a name (such as AristaLevel5Labs) and select the visibility. It is recommended to make it private.
+
+Select Create repository.
+
+
+You will see a page with instructions for initializing this repository locally. You will use these instructions shortly.
+
+
+Task 2: Upload SSH Keys to GitHub
+In this task, you will upload your SSH public key to GitHub. This will allow you to authenticate with GitHub without entering your password each time you push changes.
+
+To enable write access without being prompted for a password, upload an SSH public key. Keys can be uploaded for a repository or for the account.
+
+For private repositories, keys can allow either read-only or read-write access. For public repositories, everyone has read-only access, and keys can allow read-write access.
+
+If you upload a key to your account, it will be read-write for all repositories.
+
+For this lab, upload your lab environment’s SSH public key for the entire account and make it read-write.
+
+Go to your profile in GitHub and select Settings.
+
+
+On the left, select SSH and GPG keys.
+
+
+Select New SSH key.
+
+
+Give the key a name, such as Arista Lab Key.
+
+Keep that window open, as you will need to paste the public key into it.
+
+Note
+
+You can use any name you like, but it is recommended to use something descriptive, such as “Arista Lab Key”.
+
+Go back to your lab environment and open a terminal.
+
+Run the following command to display your public key:
+
+cat /home/coder/.ssh/id_rsa.pub
+This will output your public key, which starts with ssh-rsa and ends with your username or email.
+
+
+Paste the contents of your /home/coder/.ssh/id_rsa.pub public key into the window.
+
+Ensure there are no extra spaces or newlines before or after the key.
+
+The key should look similar to this:
+
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQC3...
+Once you are done, select Add SSH key.
+
+You may be prompted to enter your GitHub password to confirm the addition of the key.
+
+
+Once the key is added, you should see it listed under SSH and GPG keys.
+
+You can now use this key to authenticate with GitHub without entering your password each time.
+
+
+Task 3: Initialize Git Locally and Commit Your Files
+With the key added, you can prepare your environment to be pushed to GitHub.
+
+In this task, you will initialize a Git repository in your local directory, stage your files, and commit them to the local repository.
+
+Open a new terminal and navigate to your working directory:
+
+➜ labfiles cd /home/coder/project/labfiles
+Ensure you are in /home/coder/project/labfiles:
+
+➜ labfiles pwd
+/home/coder/project/labfiles
+Run git init to initialize Git in that directory:
+
+➜ labfiles git init
+This creates an empty Git repository in /home/coder/project/labfiles/.git/.
+
+Note
+
+You can edit various files inside the .git directory, such as .git/config, if needed.
+
+Example output:
+
+hint: Using 'master' as the name for the initial branch. This default branch name
+hint: is subject to change. To configure the initial branch name to use in all
+hint: of your new repositories, which will suppress this warning, call:
+hint:
+hint:   git config --global init.defaultBranch <name>
+hint:
+hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+hint: 'development'. The just-created branch can be renamed via this command:
+hint:
+hint:   git branch -m <name>
+Initialized empty Git repository in /home/coder/project/labfiles/.git/.
+This means you have successfully initialized a Git repository in the labfiles directory.
+
+Stage the directory:
+
+➜ labfiles git:(master) ✗ git add .
+Add the directory to the local repository and commit:
+
+➜  labfiles git:(master) ✗ git commit . -m "Initial commit"
+[master (root-commit) 0dabf67] Initial commit
+ 16 files changed, 161 insertions(+)
+ create mode 100644 .placeholder
+ create mode 100644 GitTest/Directory1/vlans.yml
+ create mode 100644 GitTest/somefile.txt
+ create mode 100644 Python/array.py
+ create mode 100644 Python/fileloop.py
+ create mode 100644 Python/functions.py
+ create mode 100644 Python/if_state.py
+ create mode 100644 Python/input.py
+ create mode 100644 Python/ip.list
+ create mode 100644 Python/iploop.py
+ create mode 100644 Python/myfunctions.py
+ create mode 100644 Python/planet.py
+ create mode 100644 Python/tryfunctions.py
+ create mode 100644 Python/veggies.py
+ create mode 100644 example.py
+ create mode 100644 my_first_file.txt
+➜  labfiles git:(master)
+The output is showing that you have staged all files in the labfiles directory and committed them to the local Git repository with the message “Initial commit”.
+
+You have now committed your files to the local Git repository. The next step is to link this local repository to your GitHub repository and push your changes.
+
+Task 4: Link Your Local Repo to GitHub and Push
+In this task, you will link your local Git repository to the GitHub repository you created earlier and push your changes.
+
+Return to GitHub, navigate to Repositories, then select the Repository you created.
+
+Then go to Code (upper left), and ensure SSH is selected in the Quick setup section.
+
+
+Copy the commands under “…or push an existing repository from the command line” and paste them into your terminal:
+
+git remote add origin (copied URL)
+git branch -M main
+git push -u origin main
+Note
+
+You might get a message that the extenstion ‘Github’ needs to sign in to GitHub. If so, follow the prompts to sign in and authorize the extension.
+
+
+After the authorization is completed, then you should see the output similar to the following:
+
+Enumerating objects: 21, done.
+Counting objects: 100% (21/21), done.
+Delta compression using up to 48 threads
+Compressing objects: 100% (16/16), done.
+Writing objects: 100% (21/21), 2.22 KiB | 1.11 MiB/s, done.
+Total 21 (delta 0), reused 0 (delta 0), pack-reused 0 (from 0)
+To https://github.com/NaderSayed/AristaLevel5Labs.git
+ * [new branch]      main -> main
+branch 'main' set up to track 'origin/main'.
+➜  labfiles git:(main)
+This output indicates that you have successfully linked your local repository to the GitHub repository and pushed your changes.
+
+If you check GitHub, your repository should now exist there.
+
+
+Tip
+
+As you work on your labs, it is recommended to stage and commit regularly, especially after completing a lab.
+
+To do this, commit to your local repository as usual, then run:
+
+git push -u origin main
+This will push your changes to the GitHub repository.
+
+Example Use Case
+You can create a Git repository to house all your files for this course. You can then sync this repository with GitHub (or GitLab, or another service) so you can access the files after the training and lab environment are done.
+
+In the labfiles directory, create a directory called L5[Month][Year], such as L5March2024. You can use another name, but choose something easily recognizable.
+
+From the command line, run git init to initialize a local directory.
+
+Go to github.com and create a new repository, using the same name as the folder you just created.
+
+Task 5: Fork a Public GitHub Repository
+In this task, you will learn how to fork a public GitHub repository. Forking allows you to create your own copy of a repository under your GitHub account.
+
+A fork is a copy of another repository that you can manage. Forks let you make changes to a project without affecting the original repository. You can fetch updates from or submit changes to the original repository with a pull request.
+
+You will now contribute to a public project by forking an upstream repository and cloning it to your environment.
+
+Go to https://github.com/sdn-pros/Automation-CodeRepo.git
+
+In the top-right corner of the page, click Fork.
+
+
+Select your GitHub account as the owner and name the forked repository
+
+By default, forks are named the same as their upstream repository.
+
+Optionally, add a description of your fork.
+
+Then click Create fork.
+
+
+You should now see a page with the forked repository, which is a copy of the original repository.
+
+
+Next up… Clone this forked repository to your local host machine.
+
+Task 6: Clone Forked Repo to Local Host
+In this task, you will clone the forked repository to your local environment. Cloning a repository allows you to work on it locally, make changes, and push those changes back to your forked repository on GitHub.
+
+Cloning a repository allows us to make a local copy of a project on GitHub.
+
+In the previous step, you forked a repository to your local GitHub account. Now, you will clone that forked repository to your local environment so you can work on it.
+
+Navigate to your fork and click Code, then copy the HTTPS URL.
+
+
+Open the terminal and navigate to your workspace:
+
+cd /home/coder/project/labfiles
+Clone your fork:
+
+git clone https://github.com/your-username/Automation-CodeRepo.git
+
+Navigate to the cloned folder:
+
+cd Automation-CodeRepo
+Verify the remote points to your fork:
+
+git remote -v
+Output:
+
+origin  https://github.com/your-username/Automation-CodeRepo.git (fetch)
+origin  https://github.com/your-username/Automation-CodeRepo.git (push)
+This confirms that your local repository is linked to your fork on GitHub.
+
+Verify in the IDE that the cloned repository contains the files from the original repository.
+
+You should see directories like Ansible_AVD and Ansible_CVP.
+
+
+In the next task, you will add VLAN 40 to the data model in avd/vlans.yml.
+
+Task 7: Create a New Branch and Modify a File
+In this task, you will create a new branch, modify a file, and commit your changes.
+
+Using the terminal, create a new branch called add-vlan-40 and switch to it:
+
+git branch add-vlan-40
+git switch add-vlan-40
+Open the file Ansible_AVD/vlans.yml in the IDE and add VLAN 40:
+
+---
+vlans:
+  - 10:
+      name: Ten
+  - 20:
+      name: Twenty
+  - 30:
+      name: Thirty
+  - 40:
+      name: Forty
+
+Stage and commit your changes:
+
+git add .
+git commit -m "added vlan 40"
+
+Now that you have made your changes, you can push this branch to your forked repository and create a pull request to contribute your changes back to the original repository. That’s the next task.
+
+Task 8: Push and Create a Pull Request
+In this task, you will push your changes to your forked repository and create a pull request to the original repository.
+
+Using the Terminal, push your branch to your fork:
+
+git push --set-upstream origin add-vlan-40
+Sample output:
+
+Enumerating objects: 7, done.
+Counting objects: 100% (7/7), done.
+Delta compression using up to 48 threads
+Compressing objects: 100% (4/4), done.
+Writing objects: 100% (4/4), 369 bytes | 369.00 KiB/s, done.
+Total 4 (delta 3), reused 0 (delta 0), pack-reused 0 (from 0)
+remote: Resolving deltas: 100% (3/3), completed with 3 local objects.
+remote:
+remote: Create a pull request for 'add-vlan-40' on GitHub by visiting:
+remote:      https://github.com/NaderSayed/Automation-CodeRepo/pull/new/add-vlan-40
+remote:
+To https://github.com/NaderSayed/Automation-CodeRepo.git
+ * [new branch]      add-vlan-40 -> add-vlan-40
+branch 'add-vlan-40' set up to track 'origin/add-vlan-40'.
+
+Note
+
+If this is your first time pushing to GitHub, you may need to authenticate.
+
+If you have set up SSH keys, it should not prompt for a password. Otherwise, you may be prompted for your GitHub username and password.
+
+If you are using HTTPS, you may need to enter your GitHub username and password or a personal access token.
+
+You should now see the new branch add-vlan-40 and commit messages in GitHub.
+
+
+The next step is to merge the add-vlan-40 branch into the main branch. A Pull Request is used to do this.
+
+Note
+
+A Pull Request in Git allows a contributor (you) to ask a maintainer (owner) of the origin repository to review code changes you wish to merge into a project. Once a pull request is opened, you can discuss and review the potential changes with collaborators and add follow-up commits before your changes are merged into the main branch.
+
+Once all changes have been agreed upon, the maintainer of the original repo will merge your changes. At this point, your code changes are visible in the origin project repo.
+
+Once pushed, go to your forked repo on GitHub and click Compare & pull request.
+
+
+Verify the base repository: is set to sdn-pros/Automation-CodeRepo and base: is set to main. Set the head repository: to your forked repo and compare: to the add-vlan-40 branch.
+
+Add a title and description and click Create pull request.
+
+
+This will generate a Pull Request on the main project repository sdn-pros/Automation-CodeRepo. The owner/maintainer can merge the pull request once all changes are satisfied.
+
+Note
+
+In this lab, we will not be merging these changes. The goal was simply to demonstrate how the pull request process works.
+
+Task 9: (Optional) Cleanup and Sync
+In this optional task, you will clean up your local and remote branches and synchronize your forked repository with the original repository.
+
+On Github, Sync your Forked repo (below)
+
+
+This will ensure your forked repository is up to date with the original repository.
+
+Using the Terminal, switch back the main branch:
+
+git switch main
+After the pull request is merged (if applicable), you can delete your branch locally and remotely.
+
+git branch -d add-vlan-40
+git push origin --delete add-vlan-40
+Pull the updates into main branch on your local host. git pull
+
+git pull
+
+Congratulations! You have successfully created a GitHub repository, forked an existing repository, made changes, and contributed via a pull request. You can now manage your own projects and contribute to others using Git and GitHub.
+
+Lab Summary
+In this lab, you learned how to:
+
+Create and initialize a GitHub repository to safely store and manage your work.
+
+Configure SSH keys for secure, passwordless authentication with GitHub.
+
+Commit and push local changes to a remote repository.
+
+Fork a public repository, clone it locally, and verify remote settings.
+
+Create a new branch, make changes, and commit updates.
+
+Push your branch and open a pull request to contribute changes upstream.
+
+Optionally, clean up branches and synchronize your fork with the original repository.
+
+These workflows are essential for collaborating on software projects, maintaining your own code, and contributing to open source. You are now equipped to manage repositories and participate in collaborative development using Git and GitHub.
+
+Version: 001.00.01
